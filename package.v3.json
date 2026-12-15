@@ -1,0 +1,15 @@
+{
+  "QuarkPanSearch": {
+    "name": "夸克盘搜",
+    "description": "资源搜索展示夸克网盘结果（可与 BT/PT 混排或只选本源）；点击下载/保存时拦截默认下载器，提交 quark-auto-save 转存。",
+    "labels": "夸克,网盘,PanSou,搜索,转存",
+    "version": "1.0.0",
+    "icon": "Cloud.png",
+    "author": "luyanan",
+    "level": 1,
+    "system_version": ">=3.0.0",
+    "history": {
+      "v1.0.0": "首发：PanSou 夸克搜索源 + ResourceDownload 拦截转存到 quark-auto-save（支持立即执行 / 写入任务列表、提交间隔、黑名单过滤、连通性测试 API）。"
+    }
+  }
+}
