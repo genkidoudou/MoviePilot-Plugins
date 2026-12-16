@@ -3,7 +3,7 @@
     "name": "夸克盘搜",
     "description": "资源搜索与订阅搜索展示夸克结果；扫码获取 Cookie 并同步 QAS；转存后云解压与 SmartStrm。",
     "labels": "夸克,网盘,PanSou,搜索,订阅,转存,Cookie,扫码,SmartStrm,STRM,解压",
-    "version": "1.1.9",
+    "version": "1.2.0",
     "icon": "Cloud.png",
     "author": "luyanan",
     "level": 1,
@@ -27,7 +27,8 @@
       "v1.0.3": "转存目录支持 分类/资源名。",
       "v1.0.2": "转存成功标记 PLUGIN_HANDLED，避免误报任务添加失败。",
       "v1.0.1": "转存前 get_share_detail 预检。",
-      "v1.0.0": "首发：PanSou 夸克搜索源 + ResourceDownload 拦截转存到 quark-auto-save。"
+      "v1.0.0": "首发：PanSou 夸克搜索源 + ResourceDownload 拦截转存到 quark-auto-save。",
+      "v1.2.0": "扫码获取 Cookie 不再要求先启用插件；修复配置阶段无法出码。"
     }
   }
 }
