@@ -1,4 +1,4 @@
-# 夸克盘搜 (QuarkPanSearch)
+﻿# 夸克盘搜 (QuarkPanSearch)
 
 ## 做什么
 
@@ -39,9 +39,9 @@
 | **QAS** | 需要（转存/预检） | 插件保存后自动 `POST /update` 写入 |
 | **官方 PanSou** | 不需要（只搜公开分享） | 无需同步；若用第三方「失效过滤/一键转存」扩展，仍以该扩展自己的 Cookie 为准 |
 
-手动同步 Cookie：`POST /api/v1/plugin/QuarkPanSearch/sync_cookie`  
-手动同步 SmartStrm：`POST /api/v1/plugin/QuarkPanSearch/sync_smartstrm`  
-手动同步云解压：`POST /api/v1/plugin/QuarkPanSearch/sync_auto_unarchive`
+手动同步 Cookie：`POST /api/v1/plugin/quarkpansearch/sync_cookie`  
+手动同步 SmartStrm：`POST /api/v1/plugin/quarkpansearch/sync_smartstrm`  
+手动同步云解压：`POST /api/v1/plugin/quarkpansearch/sync_auto_unarchive`
 
 ## SmartStrm 方案 A（推荐）
 
