@@ -1,15 +1,32 @@
 {
-  "QuarkPanSearch": {
+  "quarkpansearch": {
     "name": "夸克盘搜",
-    "description": "资源搜索展示夸克网盘结果（可与 BT/PT 混排或只选本源）；点击下载/保存时拦截默认下载器，提交 quark-auto-save 转存。",
-    "labels": "夸克,网盘,PanSou,搜索,转存",
-    "version": "1.0.0",
+    "description": "资源搜索与订阅搜索展示夸克结果；扫码获取 Cookie 并同步 QAS；转存后云解压与 SmartStrm。",
+    "labels": "夸克,网盘,PanSou,搜索,订阅,转存,Cookie,扫码,SmartStrm,STRM,解压",
+    "version": "1.1.8",
     "icon": "Cloud.png",
     "author": "luyanan",
     "level": 1,
-    "system_version": ">=3.0.0",
     "history": {
-      "v1.0.0": "首发：PanSou 夸克搜索源 + ResourceDownload 拦截转存到 quark-auto-save（支持立即执行 / 写入任务列表、提交间隔、黑名单过滤、连通性测试 API）。"
+      "v1.1.8": "转存历史每行末尾显示重试按钮。",
+      "v1.1.7": "修复扫码 iframe 鉴权；转存历史改为表格摘要，仅保留最近记录。",
+      "v1.1.6": "优化：关云解压也同步QAS、统一开关解析、缩短转存锁、扫码不再带Token/外链图床；SmartStrm与云解压合并写入；连通性更诚实；历史可重试；async搜索进线程池。",
+      "v1.1.5": "支持配置 QAS 云解压(auto_unarchive)：保存时同步全局参数，转存任务注入 addition 自动解压 zip/rar/7z（需 SVIP）。",
+      "v1.1.4": "连通性测试改为直连校验 Cookie，避免 QAS quark_test 误报并刷屏文件 JSON。",
+      "v1.1.3": "修复查看数据页操作按钮无文字（VBtn 用 content/span 渲染文案）。",
+      "v1.1.2": "修复扫码后配置页看不到 Cookie；查看数据页展示状态/历史，支持从 QAS 拉取 Cookie。",
+      "v1.1.1": "配置页内嵌「获取登录二维码」：点按钮出码，扫码后自动写入 Cookie 并同步 QAS。",
+      "v1.1.0": "对齐 SmartStrm 扫码体验：网页扫码获取夸克 Cookie（供 QAS），提供扫码页面与轮询接口。",
+      "v1.0.9": "方案A：在本插件配置 SmartStrm 并写入 QAS plugins.smartstrm，转存成功后由 QAS 触发生成 STRM。",
+      "v1.0.8": "插件内统一配置夸克 Cookie，保存时可自动同步到 QAS（/update），避免两处重复填写。",
+      "v1.0.7": "订阅兼容：补齐做种/体积/FREE/画质标签，使订阅搜索可命中并走 QAS 转存。",
+      "v1.0.6": "强制分类/片名子目录；本地插件改为实文件部署，避免 junction 导致热更新/运行旧代码。",
+      "v1.0.5": "转存路径接入 MoviePilot 识别分类；修复本地热更新因插件ID大小写/junction 未生效的问题。",
+      "v1.0.4": "无识别信息时按标题推断分类，避免落到根目录。",
+      "v1.0.3": "转存目录支持 分类/资源名。",
+      "v1.0.2": "转存成功标记 PLUGIN_HANDLED，避免误报任务添加失败。",
+      "v1.0.1": "转存前 get_share_detail 预检。",
+      "v1.0.0": "首发：PanSou 夸克搜索源 + ResourceDownload 拦截转存到 quark-auto-save。"
     }
   }
 }

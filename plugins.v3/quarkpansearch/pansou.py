@@ -47,6 +47,7 @@ class PanSouClient:
         self.base_url = (base_url or "").rstrip("/")
         self.token = (token or "").strip()
         self.timeout = max(5, int(timeout or 20))
+        self.last_error = ""
 
     def search(self, keyword: str, refresh: bool = False) -> List[Dict[str, Any]]:
         """搜索夸克资源，返回标准化字典列表。"""
@@ -127,12 +128,16 @@ class PanSouClient:
                 timeout=self.timeout,
             )
             if resp.status_code >= 400:
+                self.last_error = f"HTTP {resp.status_code}"
                 return None
             body = resp.json()
             if not isinstance(body, dict):
+                self.last_error = "响应不是 JSON 对象"
                 return None
+            self.last_error = ""
             return body
-        except Exception:
+        except Exception as exc:
+            self.last_error = str(exc)
             return None
 
     @staticmethod
