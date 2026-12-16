@@ -62,7 +62,7 @@ class QuarkPanSearch(_PluginBase):
     plugin_name = "夸克盘搜"
     plugin_desc = "资源搜索/订阅搜索出夸克结果；扫码获取 Cookie 并同步到 QAS；转存后由 QAS 触发 SmartStrm"
     plugin_icon = "Cloud.png"
-    plugin_version = "1.1.8"
+    plugin_version = "1.1.9"
     plugin_author = "luyanan"
     author_url = "https://github.com/luyanan"
     plugin_config_prefix = "quarkpansearch_"

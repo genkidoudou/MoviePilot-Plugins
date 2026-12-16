@@ -8,10 +8,12 @@
 
 ## 安装
 
-1. MoviePilot 设置 → 插件市场，添加本仓库地址（GitHub `main` 分支）。
-2. 填写 GitHub Token，避免匿名限流。
-3. 市场中搜索「夸克盘搜」安装并启用。
+1. MoviePilot 设置 → 插件市场仓库，加入：`https://github.com/genkidoudou/MoviePilot-Plugins`（宿主固定读 **`main`** 分支上的 `package.v3.json`，不要只用 `master`）。
+2. 建议填写 GitHub Token，避免匿名限流导致索引拉取失败。
+3. 插件市场点刷新/等缓存过期后，搜索「夸克盘搜」安装并启用。插件 ID 必须是 **`QuarkPanSearch`**（与类名一致）；若曾装成小写 `quarkpansearch`，请先卸载再重装，否则点配置会提示「配置加载失败」。
 4. **重启 MoviePilot**（搜索源模块与 API 需重启后注册）。
+
+说明：仅把代码 push 到 GitHub **不会**自动出现在市场里；仓库地址要在 `PLUGIN_MARKET` 中，且 `main` 分支要能访问到 `package.v3.json`。当前 MP 默认 `PLUGIN_INSTALL_FROM_RELEASE=true` 时优先装 Release 包；本插件索引未标 `release` 时仍可按源码目录安装。
 
 本地开发可把本仓库路径加入宿主 `PLUGIN_LOCAL_REPO_PATHS`。
 
