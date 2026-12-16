@@ -77,7 +77,8 @@ PanSou 搜链 → 本插件转存到 QAS →（可选云解压）→ QAS smartst
 
 ## 插件 ID（重要）
 
-运行类名 / 市场索引 / 宿主安装身份必须统一为 **`quarkpansearch`**（全小写，必须与 MoviePilot 安装身份一致）。
-本插件索引声明了 `"release": true`，宿主在 `PLUGIN_INSTALL_FROM_RELEASE=true` 时会优先拉 GitHub Release 压缩包（避免源码缓存装到旧类名）。
-日常更新方式：改代码推送并发布 Release 后，在 MoviePilot → 插件 → 夸克盘搜 → **更新**。
-不要同时装本地副本和市场副本。
+- 目录名：`plugins.v3/quarkpansearch/`（小写）
+- 运行类名：`QuarkPanSearch`（官方约定）
+- 市场索引键 / 本机 PluginIdentity：`quarkpansearch`（与宿主绑定身份一致）
+- 索引声明 `"release": true`，`PLUGIN_INSTALL_FROM_RELEASE=true` 时优先装 GitHub Release 包（zip 内需含 `quarkpansearch/` 目录前缀）
+日常更新：推送并发布 Release 后，在 MoviePilot 插件市场对夸克盘搜点 **更新**。不要同时装本地与市场两份。
