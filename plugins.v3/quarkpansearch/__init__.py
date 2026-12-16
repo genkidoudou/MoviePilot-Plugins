@@ -62,7 +62,7 @@ class QuarkPanSearch(_PluginBase):
     plugin_name = "夸克盘搜"
     plugin_desc = "资源搜索/订阅搜索出夸克结果；扫码获取 Cookie 并同步到 QAS；转存后由 QAS 触发 SmartStrm"
     plugin_icon = "Cloud.png"
-    plugin_version = "1.1.9"
+    plugin_version = "1.2.1"
     plugin_author = "luyanan"
     author_url = "https://github.com/luyanan"
     plugin_config_prefix = "quarkpansearch_"
@@ -397,6 +397,43 @@ class QuarkPanSearch(_PluginBase):
         )
         return torrents
 
+
+    @staticmethod
+    def _normalize_pubdate(raw: Any) -> str:
+        """把 PanSou 时间规范成 MoviePilot 可用的本地时间；无效则用当前时间。
+
+        PanSou 常返回 0001-01-01T00:00:00Z 等占位值。空/非法 pubdate 会让
+        pub_minutes()=0，宿主按发布时间筛选时把结果整批刷掉，表现为搜索中可见、结束后消失。
+        """
+        from datetime import datetime
+
+        now = datetime.now()
+        text = str(raw or '').strip()
+        if not text:
+            return now.strftime('%Y-%m-%d %H:%M:%S')
+
+        cleaned = text.replace('T', ' ').replace('Z', '')
+        cleaned = cleaned.split('+')[0].split('.')[0].strip()
+        parsed = None
+        for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d', '%Y/%m/%d %H:%M:%S', '%Y/%m/%d'):
+            try:
+                parsed = datetime.strptime(cleaned, fmt)
+                break
+            except ValueError:
+                continue
+        if parsed is None:
+            try:
+                from dateutil import parser as date_parser
+                parsed = date_parser.parse(text)
+                if getattr(parsed, 'tzinfo', None) is not None:
+                    parsed = parsed.astimezone().replace(tzinfo=None)
+            except Exception:
+                parsed = None
+
+        if parsed is None or parsed.year < 2000 or parsed.year > now.year + 1:
+            return now.strftime('%Y-%m-%d %H:%M:%S')
+        return parsed.strftime('%Y-%m-%d %H:%M:%S')
+
     def _build_torrent_info(
         self,
         item: Dict[str, Any],
@@ -410,9 +447,10 @@ class QuarkPanSearch(_PluginBase):
         订阅筛选规则常检查做种数、体积、FREE 与画质关键词；网盘结果本身没有这些字段，
         默认做兼容填充，避免订阅搜索命中后被规则整批刷掉。
         """
+        pubdate = self._normalize_pubdate(item.get("datetime"))
         desc_parts = [
             str(item.get("source") or ""),
-            str(item.get("datetime") or ""),
+            pubdate,
             "点击下载将转存到夸克",
         ]
         if item.get("password"):
@@ -454,7 +492,7 @@ class QuarkPanSearch(_PluginBase):
                 seeders=seeders,
                 peers=0,
                 grabs=0,
-                pubdate=str(item.get("datetime") or "") or None,
+                pubdate=pubdate,
                 page_url=link,
                 labels=labels,
                 category=self._guess_category(mtype),
@@ -933,9 +971,7 @@ class QuarkPanSearch(_PluginBase):
             return {"success": False, "message": str(exc), "data": None}
 
     def api_quark_qr_start(self) -> Dict[str, Any]:
-        """开始扫码会话，返回二维码 URL / 图片。"""
-        if not self.get_state():
-            return {"success": False, "message": "插件未启用"}
+        """开始扫码会话，返回二维码 URL / 图片（配置阶段无需先启用）。"""
         try:
             data = qr_manager.start()
             return {"success": True, "message": "请用夸克 App 扫码", **data}
@@ -943,9 +979,7 @@ class QuarkPanSearch(_PluginBase):
             return {"success": False, "message": str(exc)}
 
     def api_quark_qr_poll(self, session_id: str = "") -> Dict[str, Any]:
-        """轮询扫码；成功则保存 Cookie 并同步 QAS。"""
-        if not self.get_state():
-            return {"success": False, "message": "插件未启用", "status": "error"}
+        """轮询扫码；成功则保存 Cookie 并同步 QAS（配置阶段无需先启用）。"""
         result = qr_manager.poll(session_id)
         status = str(result.get("status") or "")
         if status != "authorized":
@@ -1077,7 +1111,7 @@ class QuarkPanSearch(_PluginBase):
           setStatus('ok', (j.message || '登录成功') + (preview ? ('｜' + preview) : '') + '。请刷新或重新打开本插件配置页查看 Cookie。');
           try {
             window.parent.postMessage({
-              source: 'quarkpansearch',
+              source: 'QuarkPanSearch',
               type: 'cookie_saved',
               preview: preview,
               message: j.message || ''
@@ -1804,7 +1838,7 @@ class QuarkPanSearch(_PluginBase):
                                                 "3) 分享是压缩包时开启「转存后自动解压」（需 SVIP），保存时同步到 QAS；"
                                                 "4) 官方 PanSou 只搜链接，一般不需要 Cookie；"
                                                 "5) 建议开启「订阅兼容增强」。测试："
-                                                "/api/v1/plugin/quarkpansearch/test"
+                                                "/api/v1/plugin/QuarkPanSearch/test"
                                             ),
                                         },
                                     }
@@ -1927,7 +1961,7 @@ class QuarkPanSearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/pull_cookie",
+                                                "api": "plugin/QuarkPanSearch/pull_cookie",
                                                 "method": "get",
                                             }
                                         },
@@ -1947,7 +1981,7 @@ class QuarkPanSearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/page_sync_cookie",
+                                                "api": "plugin/QuarkPanSearch/page_sync_cookie",
                                                 "method": "get",
                                             }
                                         },
@@ -1967,7 +2001,7 @@ class QuarkPanSearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/page_sync_smartstrm",
+                                                "api": "plugin/QuarkPanSearch/page_sync_smartstrm",
                                                 "method": "get",
                                             }
                                         },
@@ -1987,7 +2021,7 @@ class QuarkPanSearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/page_sync_auto_unarchive",
+                                                "api": "plugin/QuarkPanSearch/page_sync_auto_unarchive",
                                                 "method": "get",
                                             }
                                         },
@@ -2007,7 +2041,7 @@ class QuarkPanSearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/page_test",
+                                                "api": "plugin/QuarkPanSearch/page_test",
                                                 "method": "get",
                                             }
                                         },
@@ -2027,7 +2061,7 @@ class QuarkPanSearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/clear_history",
+                                                "api": "plugin/QuarkPanSearch/clear_history",
                                                 "method": "get",
                                             }
                                         },
@@ -2266,7 +2300,7 @@ class QuarkPanSearch(_PluginBase):
                         "events": {
                             "click": {
                                 "api": (
-                                    "plugin/quarkpansearch/page_retry_transfer"
+                                    "plugin/QuarkPanSearch/page_retry_transfer"
                                     f"?shareurl={quote(share, safe='')}"
                                     f"&title={quote(title, safe='')}"
                                     f"&savepath={quote(savepath, safe='')}"
@@ -2393,7 +2427,7 @@ class QuarkPanSearch(_PluginBase):
         from urllib.parse import quote
 
         src = (
-            "/api/v1/plugin/quarkpansearch/quark_qr/page"
+            "/api/v1/plugin/QuarkPanSearch/quark_qr/page"
             f"?apikey={quote(token, safe='')}&embed=1"
         )
         return [
@@ -2862,6 +2896,3 @@ class QuarkPanSearch(_PluginBase):
         cleaned = re.sub(r"\s+", " ", cleaned)
         return cleaned[:80]
 
-# MoviePilot 用类 __name__ 作为 running_plugins 键，必须与安装 ID 一致
-QuarkPanSearch.__name__ = "quarkpansearch"
-QuarkPanSearch.__qualname__ = "quarkpansearch"
