@@ -1,5 +1,5 @@
 {
-  "quarkpansearch": {
+  "QuarkPanSearch": {
     "name": "夸克盘搜",
     "description": "资源搜索与订阅搜索展示夸克结果；扫码获取 Cookie 并同步 QAS；转存后云解压与 SmartStrm。",
     "labels": "夸克,网盘,PanSou,搜索,订阅,转存,Cookie,扫码,SmartStrm,STRM,解压",
@@ -8,7 +8,7 @@
     "author": "luyanan",
     "level": 1,
     "history": {
-      "v1.1.9": "修复配置页加载失败：运行实例 ID 与安装 ID 对齐。",
+      "v1.1.9": "修复配置页加载失败：安装 ID 与运行类名统一为 QuarkPanSearch。",
       "v1.1.8": "转存历史每行末尾显示重试按钮。",
       "v1.1.7": "修复扫码 iframe 鉴权；转存历史改为表格摘要，仅保留最近记录。",
       "v1.1.6": "优化：关云解压也同步QAS、统一开关解析、缩短转存锁、扫码不再带Token/外链图床；SmartStrm与云解压合并写入；连通性更诚实；历史可重试；async搜索进线程池。",
