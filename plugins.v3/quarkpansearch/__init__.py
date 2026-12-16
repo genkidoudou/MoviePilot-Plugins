@@ -476,7 +476,17 @@ class QuarkPanSearch(_PluginBase):
 
         宿主在聚合搜索时会以空 site 调用；普通站点搜索不会走这里。
         """
-        if site or not keyword or not self.get_state():
+        from .site_shell import should_participate_search
+
+        selected_ids = self._read_indexer_site_ids()
+        if not should_participate_search(
+            enabled=self.get_state(),
+            keyword=keyword or "",
+            site=site if isinstance(site, dict) else None,
+            site_id=self._site_id,
+            selected_site_ids=selected_ids,
+            site_name=SITE_NAME,
+        ):
             return []
         # 分页：PanSou 无真实分页，仅第一页返回
         try:
@@ -607,6 +617,7 @@ class QuarkPanSearch(_PluginBase):
 
         try:
             return TorrentInfo(
+                site=self._site_id,
                 site_name=SITE_NAME,
                 site_cookie=None,
                 site_ua=None,
