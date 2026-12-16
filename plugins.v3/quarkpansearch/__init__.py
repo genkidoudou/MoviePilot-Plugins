@@ -56,7 +56,7 @@ def _set_field(obj: Any, name: str, value: Any) -> None:
         pass
 
 
-class quarkpansearch(_PluginBase):
+class QuarkPanSearch(_PluginBase):
     """PanSou 夸克搜索源 + 下载拦截转存到 quark-auto-save。"""
 
     plugin_name = "夸克盘搜"
@@ -526,6 +526,42 @@ class quarkpansearch(_PluginBase):
         )
         return torrents
 
+    @staticmethod
+    def _normalize_pubdate(raw: Any) -> str:
+        """把 PanSou 时间规范成 MoviePilot 可用的本地时间；无效则用当前时间。
+
+        PanSou 常返回 0001-01-01T00:00:00Z 等占位值。空/非法 pubdate 会让
+        pub_minutes()=0，宿主按发布时间筛选时把结果整批刷掉，表现为搜索中可见、结束后消失。
+        """
+        from datetime import datetime
+
+        now = datetime.now()
+        text = str(raw or '').strip()
+        if not text:
+            return now.strftime('%Y-%m-%d %H:%M:%S')
+
+        cleaned = text.replace('T', ' ').replace('Z', '')
+        cleaned = cleaned.split('+')[0].split('.')[0].strip()
+        parsed = None
+        for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d', '%Y/%m/%d %H:%M:%S', '%Y/%m/%d'):
+            try:
+                parsed = datetime.strptime(cleaned, fmt)
+                break
+            except ValueError:
+                continue
+        if parsed is None:
+            try:
+                from dateutil import parser as date_parser
+                parsed = date_parser.parse(text)
+                if getattr(parsed, 'tzinfo', None) is not None:
+                    parsed = parsed.astimezone().replace(tzinfo=None)
+            except Exception:
+                parsed = None
+
+        if parsed is None or parsed.year < 2000 or parsed.year > now.year + 1:
+            return now.strftime('%Y-%m-%d %H:%M:%S')
+        return parsed.strftime('%Y-%m-%d %H:%M:%S')
+
     def _build_torrent_info(
         self,
         item: Dict[str, Any],
@@ -539,9 +575,10 @@ class quarkpansearch(_PluginBase):
         订阅筛选规则常检查做种数、体积、FREE 与画质关键词；网盘结果本身没有这些字段，
         默认做兼容填充，避免订阅搜索命中后被规则整批刷掉。
         """
+        pubdate = self._normalize_pubdate(item.get("datetime"))
         desc_parts = [
             str(item.get("source") or ""),
-            str(item.get("datetime") or ""),
+            pubdate,
             "点击下载将转存到夸克",
         ]
         if item.get("password"):
@@ -583,7 +620,7 @@ class quarkpansearch(_PluginBase):
                 seeders=seeders,
                 peers=0,
                 grabs=0,
-                pubdate=str(item.get("datetime") or "") or None,
+                pubdate=pubdate,
                 page_url=link,
                 labels=labels,
                 category=self._guess_category(mtype),
@@ -1206,7 +1243,7 @@ class quarkpansearch(_PluginBase):
           setStatus('ok', (j.message || '登录成功') + (preview ? ('｜' + preview) : '') + '。请刷新或重新打开本插件配置页查看 Cookie。');
           try {
             window.parent.postMessage({
-              source: 'quarkpansearch',
+              source: 'QuarkPanSearch',
               type: 'cookie_saved',
               preview: preview,
               message: j.message || ''
@@ -1933,7 +1970,7 @@ class quarkpansearch(_PluginBase):
                                                 "3) 分享是压缩包时开启「转存后自动解压」（需 SVIP），保存时同步到 QAS；"
                                                 "4) 官方 PanSou 只搜链接，一般不需要 Cookie；"
                                                 "5) 建议开启「订阅兼容增强」。测试："
-                                                "/api/v1/plugin/quarkpansearch/test"
+                                                "/api/v1/plugin/QuarkPanSearch/test"
                                             ),
                                         },
                                     }
@@ -2056,7 +2093,7 @@ class quarkpansearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/pull_cookie",
+                                                "api": "plugin/QuarkPanSearch/pull_cookie",
                                                 "method": "get",
                                             }
                                         },
@@ -2076,7 +2113,7 @@ class quarkpansearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/page_sync_cookie",
+                                                "api": "plugin/QuarkPanSearch/page_sync_cookie",
                                                 "method": "get",
                                             }
                                         },
@@ -2096,7 +2133,7 @@ class quarkpansearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/page_sync_smartstrm",
+                                                "api": "plugin/QuarkPanSearch/page_sync_smartstrm",
                                                 "method": "get",
                                             }
                                         },
@@ -2116,7 +2153,7 @@ class quarkpansearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/page_sync_auto_unarchive",
+                                                "api": "plugin/QuarkPanSearch/page_sync_auto_unarchive",
                                                 "method": "get",
                                             }
                                         },
@@ -2136,7 +2173,7 @@ class quarkpansearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/page_test",
+                                                "api": "plugin/QuarkPanSearch/page_test",
                                                 "method": "get",
                                             }
                                         },
@@ -2156,7 +2193,7 @@ class quarkpansearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/clear_history",
+                                                "api": "plugin/QuarkPanSearch/clear_history",
                                                 "method": "get",
                                             }
                                         },
@@ -2395,7 +2432,7 @@ class quarkpansearch(_PluginBase):
                         "events": {
                             "click": {
                                 "api": (
-                                    "plugin/quarkpansearch/page_retry_transfer"
+                                    "plugin/QuarkPanSearch/page_retry_transfer"
                                     f"?shareurl={quote(share, safe='')}"
                                     f"&title={quote(title, safe='')}"
                                     f"&savepath={quote(savepath, safe='')}"
@@ -2522,7 +2559,7 @@ class quarkpansearch(_PluginBase):
         from urllib.parse import quote
 
         src = (
-            "/api/v1/plugin/quarkpansearch/quark_qr/page"
+            "/api/v1/plugin/QuarkPanSearch/quark_qr/page"
             f"?apikey={quote(token, safe='')}&embed=1"
         )
         return [
@@ -2990,8 +3027,3 @@ class quarkpansearch(_PluginBase):
         cleaned = " ".join(parts).strip() or (title or "").strip() or "夸克转存"
         cleaned = re.sub(r"\s+", " ", cleaned)
         return cleaned[:80]
-
-# 兼容旧引用；运行 ID 以类名为准
-QuarkPanSearch = quarkpansearch
-QuarkPanSearch.__name__ = "quarkpansearch"
-QuarkPanSearch.__qualname__ = "quarkpansearch"
