@@ -62,7 +62,7 @@ class QuarkPanSearch(_PluginBase):
     plugin_name = "夸克盘搜"
     plugin_desc = "资源搜索/订阅搜索出夸克结果；扫码获取 Cookie 并同步到 QAS；转存后由 QAS 触发 SmartStrm"
     plugin_icon = "Cloud.png"
-    plugin_version = "1.1.9"
+    plugin_version = "1.2.1"
     plugin_author = "luyanan"
     author_url = "https://github.com/luyanan"
     plugin_config_prefix = "quarkpansearch_"
@@ -1100,8 +1100,6 @@ class QuarkPanSearch(_PluginBase):
 
     def api_quark_qr_start(self) -> Dict[str, Any]:
         """开始扫码会话，返回二维码 URL / 图片。"""
-        if not self.get_state():
-            return {"success": False, "message": "插件未启用"}
         try:
             data = qr_manager.start()
             return {"success": True, "message": "请用夸克 App 扫码", **data}
@@ -1110,8 +1108,6 @@ class QuarkPanSearch(_PluginBase):
 
     def api_quark_qr_poll(self, session_id: str = "") -> Dict[str, Any]:
         """轮询扫码；成功则保存 Cookie 并同步 QAS。"""
-        if not self.get_state():
-            return {"success": False, "message": "插件未启用", "status": "error"}
         result = qr_manager.poll(session_id)
         status = str(result.get("status") or "")
         if status != "authorized":
