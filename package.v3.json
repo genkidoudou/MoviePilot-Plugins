@@ -1,13 +1,14 @@
 {
-  "QuarkPanSearch": {
+  "quarkpansearch": {
     "name": "夸克盘搜",
     "description": "资源搜索与订阅搜索展示夸克结果；扫码获取 Cookie 并同步 QAS；转存后云解压与 SmartStrm。",
     "labels": "夸克,网盘,PanSou,搜索,订阅,转存,Cookie,扫码,SmartStrm,STRM,解压",
-    "version": "1.3.2",
+    "version": "1.3.3",
     "icon": "Cloud.png",
     "author": "luyanan",
     "level": 1,
     "history": {
+      "v1.3.3": "彻底对齐宿主安装身份：插件 ID/类名统一为 quarkpansearch，修复「不存在或未加载」与配置页失败。",
       "v1.3.2": "配置页稳定：保持插件 ID 为 QuarkPanSearch；在 MoviePilot 插件市场点「更新」后重载即可看到完整版本历史。",
       "v1.3.1": "彻底修复配置加载失败：插件 ID 与宿主身份统一为 quarkpansearch，消除大小写冲突与双份安装。",
       "v1.3.0": "注册夸克盘搜站点壳：可在搜索站点/订阅站点中勾选；结果带站点 ID。",
