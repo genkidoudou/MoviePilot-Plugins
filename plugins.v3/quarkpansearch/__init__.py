@@ -56,13 +56,13 @@ def _set_field(obj: Any, name: str, value: Any) -> None:
         pass
 
 
-class quarkpansearch(_PluginBase):
+class QuarkPanSearch(_PluginBase):
     """PanSou 夸克搜索源 + 下载拦截转存到 quark-auto-save。"""
 
     plugin_name = "夸克盘搜"
     plugin_desc = "资源搜索/订阅搜索出夸克结果；扫码获取 Cookie 并同步到 QAS；转存后由 QAS 触发 SmartStrm"
     plugin_icon = "Cloud.png"
-    plugin_version = "1.3.1"
+    plugin_version = "1.3.2"
     plugin_author = "luyanan"
     author_url = "https://github.com/luyanan"
     plugin_config_prefix = "quarkpansearch_"
@@ -1265,7 +1265,7 @@ class quarkpansearch(_PluginBase):
           setStatus('ok', (j.message || '登录成功') + (preview ? ('｜' + preview) : '') + '。请刷新或重新打开本插件配置页查看 Cookie。');
           try {
             window.parent.postMessage({
-              source: 'quarkpansearch',
+              source: 'QuarkPanSearch',
               type: 'cookie_saved',
               preview: preview,
               message: j.message || ''
@@ -1992,7 +1992,7 @@ class quarkpansearch(_PluginBase):
                                                 "3) 分享是压缩包时开启「转存后自动解压」（需 SVIP），保存时同步到 QAS；"
                                                 "4) 官方 PanSou 只搜链接，一般不需要 Cookie；"
                                                 "5) 建议开启「订阅兼容增强」。测试："
-                                                "/api/v1/plugin/quarkpansearch/test"
+                                                "/api/v1/plugin/QuarkPanSearch/test"
                                             ),
                                         },
                                     }
@@ -2115,7 +2115,7 @@ class quarkpansearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/pull_cookie",
+                                                "api": "plugin/QuarkPanSearch/pull_cookie",
                                                 "method": "get",
                                             }
                                         },
@@ -2135,7 +2135,7 @@ class quarkpansearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/page_sync_cookie",
+                                                "api": "plugin/QuarkPanSearch/page_sync_cookie",
                                                 "method": "get",
                                             }
                                         },
@@ -2155,7 +2155,7 @@ class quarkpansearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/page_sync_smartstrm",
+                                                "api": "plugin/QuarkPanSearch/page_sync_smartstrm",
                                                 "method": "get",
                                             }
                                         },
@@ -2175,7 +2175,7 @@ class quarkpansearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/page_sync_auto_unarchive",
+                                                "api": "plugin/QuarkPanSearch/page_sync_auto_unarchive",
                                                 "method": "get",
                                             }
                                         },
@@ -2195,7 +2195,7 @@ class quarkpansearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/page_test",
+                                                "api": "plugin/QuarkPanSearch/page_test",
                                                 "method": "get",
                                             }
                                         },
@@ -2215,7 +2215,7 @@ class quarkpansearch(_PluginBase):
                                         ],
                                         "events": {
                                             "click": {
-                                                "api": "plugin/quarkpansearch/clear_history",
+                                                "api": "plugin/QuarkPanSearch/clear_history",
                                                 "method": "get",
                                             }
                                         },
@@ -2454,7 +2454,7 @@ class quarkpansearch(_PluginBase):
                         "events": {
                             "click": {
                                 "api": (
-                                    "plugin/quarkpansearch/page_retry_transfer"
+                                    "plugin/QuarkPanSearch/page_retry_transfer"
                                     f"?shareurl={quote(share, safe='')}"
                                     f"&title={quote(title, safe='')}"
                                     f"&savepath={quote(savepath, safe='')}"
@@ -2581,7 +2581,7 @@ class quarkpansearch(_PluginBase):
         from urllib.parse import quote
 
         src = (
-            "/api/v1/plugin/quarkpansearch/quark_qr/page"
+            "/api/v1/plugin/QuarkPanSearch/quark_qr/page"
             f"?apikey={quote(token, safe='')}&embed=1"
         )
         return [
