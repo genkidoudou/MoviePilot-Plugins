@@ -140,6 +140,18 @@ class SiteShellTests(unittest.TestCase):
             )
         )
 
+    def test_stop_service_does_not_teardown_site_shell(self):
+        text = (PLUGIN / "__init__.py").read_text(encoding="utf-8")
+        start = text.find("def stop_service")
+        end = text.find("def _read_indexer_site_ids")
+        self.assertGreater(start, 0)
+        self.assertGreater(end, start)
+        body = text[start:end]
+        self.assertNotIn("_teardown_site_shell", body)
+        self.assertIn("_site_id = None", body)
+        disable_block = text[text.find("if self._enabled") : text.find("def get_state")]
+        self.assertIn("_teardown_site_shell()", disable_block)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -336,8 +336,9 @@ class QuarkPanSearch(_PluginBase):
         ]
 
     def stop_service(self) -> None:
-        """停用时拆除站点壳。"""
-        self._teardown_site_shell()
+        """重载/停止时只清内存站点 id；站点库拆除仅在禁用时由 init_plugin 执行。"""
+        self._site_id = None
+        logger.debug(f"【{self.plugin_name}】stop_service：已清空内存站点 id，未拆除站点壳")
 
     def _read_indexer_site_ids(self) -> List[int]:
         """读取系统搜索站点勾选；失败视为全选（空列表）。"""
@@ -410,19 +411,33 @@ class QuarkPanSearch(_PluginBase):
         try:
             from app.application.configuration import get_configured_system_config
             from app.schemas.types import SystemConfigKey
+        except Exception as exc:
+            logger.warning(f"【{self.plugin_name}】清理站点勾选配置失败: {exc}")
+            return
 
+        try:
             config = get_configured_system_config()
-            for key in (
-                SystemConfigKey.IndexerSites,
-                SystemConfigKey.MusicIndexerSites,
-                SystemConfigKey.RssSites,
-                SystemConfigKey.MusicRssSites,
-            ):
+        except Exception as exc:
+            logger.warning(f"【{self.plugin_name}】读取系统配置失败，无法清理站点勾选: {exc}")
+            return
+
+        for name in (
+            "IndexerSites",
+            "MusicIndexerSites",
+            "RssSites",
+            "MusicRssSites",
+        ):
+            try:
+                key = getattr(SystemConfigKey, name, None)
+                if key is None:
+                    continue
                 selected = list(config.get(key) or [])
                 if site_id in selected:
                     config.set(key, [x for x in selected if x != site_id])
-        except Exception as exc:
-            logger.warning(f"【{self.plugin_name}】清理站点勾选配置失败: {exc}")
+            except Exception as exc:
+                logger.warning(
+                    f"【{self.plugin_name}】清理站点勾选 {name} 失败: {exc}"
+                )
 
     def _teardown_site_shell(self) -> None:
         """停用时删除站点库记录并清理勾选；indexer 无删除 API 则仅不再注册。"""
