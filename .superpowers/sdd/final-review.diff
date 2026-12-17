@@ -1,0 +1,1282 @@
+﻿diff --git a/docs/superpowers/plans/2026-03-16-quarkpansearch-site-shell.md b/docs/superpowers/plans/2026-03-16-quarkpansearch-site-shell.md
+new file mode 100644
+index 0000000..50c88bc
+--- /dev/null
++++ b/docs/superpowers/plans/2026-03-16-quarkpansearch-site-shell.md
+@@ -0,0 +1,696 @@
++# QuarkPanSearch Site Shell (A+B) Implementation Plan
++
++> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
++
++**Goal:** Make「夸克盘搜」selectable in MoviePilot 搜索站点 / 订阅站点 while keeping PanSou search and QAS transfer in the plugin.
++
++**Architecture:** Register a thin virtual site (`quarkpansearch.local`) via `SitesHelper.add_indexer` + `SiteOper` row; cache integer `site.id`; in `search_torrents(site={})` self-filter against `IndexerSites` (empty = all); stamp `TorrentInfo.site` with that id. Download interception unchanged.
++
++**Tech Stack:** MoviePilot V3 plugin (`plugins.v3/quarkpansearch`), `SitesHelper`, `SiteOper`, `SystemConfigKey.IndexerSites` / `RssSites`, unittest (host-free helpers).
++
++**Spec:** `docs/superpowers/specs/2026-03-16-quarkpansearch-site-shell-design.md`
++
++## Global Constraints
++
++- Domain key: `quarkpansearch.local`; URL: `http://quarkpansearch.local/`; display name: `夸克盘搜`; indexer config id: `quarkpansearch`
++- No MoviePilot host core changes
++- No `_site_id` ⇒ do not search (never “always on” without a cancellable site id)
++- Empty `IndexerSites` ⇒ treat as all sites selected
++- Do not auto-write this site into user’s IndexerSites/RssSites
++- Bump plugin to **1.3.0**
++- Prefer UTF-8 source; if `__init__.py` is locked/garbled, edit via copy/`__init__.py.fixed` then replace (known repo issue)
++
++## File Structure
++
++| File | Responsibility |
++| --- | --- |
++| `plugins.v3/quarkpansearch/site_shell.py` | Constants + pure helpers (`is_our_site`, `should_participate_search`, payloads) — no host imports |
++| `plugins.v3/quarkpansearch/__init__.py` | Call register/unregister on init/stop; wire search filter + `TorrentInfo.site` |
++| `tests/v3/quarkpansearch/test_site_shell.py` | Host-free unit tests for helpers |
++| `plugins.v3/quarkpansearch/README.md` | User-facing site-shell notes |
++| `package.v3.json` | Version 1.3.0 + history line |
++
++---
++
++### Task 1: Pure site-shell helpers + tests
++
++**Files:**
++- Create: `plugins.v3/quarkpansearch/site_shell.py`
++- Create: `tests/v3/quarkpansearch/test_site_shell.py`
++
++**Interfaces:**
++- Produces:
++  - `SITE_DOMAIN = "quarkpansearch.local"`
++  - `SITE_URL = "http://quarkpansearch.local/"`
++  - `INDEXER_ID = "quarkpansearch"`
++  - `build_indexer_dict(site_name: str) -> dict`
++  - `build_site_row(site_name: str) -> dict`
++  - `normalize_domain(value: str) -> str`
++  - `is_our_site(site: dict | None, *, site_id: int | None, site_name: str) -> bool`
++  - `should_participate_search(*, enabled: bool, keyword: str, site: dict | None, site_id: int | None, selected_site_ids: list[int] | None, site_name: str) -> bool`
++
++- [ ] **Step 1: Write the failing tests**
++
++Create `tests/v3/quarkpansearch/test_site_shell.py`:
++
++```python
++# -*- coding: utf-8 -*-
++from __future__ import annotations
++
++import sys
++import unittest
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[3]
++PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
++sys.path.insert(0, str(PLUGIN))
++
++from site_shell import (  # noqa: E402
++    INDEXER_ID,
++    SITE_DOMAIN,
++    SITE_URL,
++    build_indexer_dict,
++    build_site_row,
++    is_our_site,
++    should_participate_search,
++)
++
++
++class SiteShellTests(unittest.TestCase):
++    def test_payloads(self):
++        idx = build_indexer_dict("夸克盘搜")
++        self.assertEqual(idx["id"], INDEXER_ID)
++        self.assertEqual(idx["domain"], SITE_DOMAIN)
++        self.assertEqual(idx["name"], "夸克盘搜")
++        self.assertTrue(idx["public"])
++        row = build_site_row("夸克盘搜")
++        self.assertEqual(row["domain"], SITE_DOMAIN)
++        self.assertEqual(row["url"], SITE_URL)
++        self.assertEqual(row["name"], "夸克盘搜")
++        self.assertEqual(row["public"], 1)
++        self.assertTrue(row["is_active"])
++
++    def test_is_our_site_by_domain_name_id(self):
++        self.assertTrue(
++            is_our_site(
++                {"domain": "http://quarkpansearch.local/", "name": "x"},
++                site_id=9,
++                site_name="夸克盘搜",
++            )
++        )
++        self.assertTrue(
++            is_our_site({"name": "夸克盘搜"}, site_id=9, site_name="夸克盘搜")
++        )
++        self.assertTrue(is_our_site({"id": 9}, site_id=9, site_name="夸克盘搜"))
++        self.assertFalse(
++            is_our_site({"domain": "other.local", "name": "PT"}, site_id=9, site_name="夸克盘搜")
++        )
++
++    def test_should_participate_global_empty_selected_means_all(self):
++        self.assertTrue(
++            should_participate_search(
++                enabled=True,
++                keyword="三体",
++                site=None,
++                site_id=12,
++                selected_site_ids=[],
++                site_name="夸克盘搜",
++            )
++        )
++
++    def test_should_participate_global_requires_id_in_selected(self):
++        self.assertTrue(
++            should_participate_search(
++                enabled=True,
++                keyword="三体",
++                site={},
++                site_id=12,
++                selected_site_ids=[3, 12],
++                site_name="夸克盘搜",
++            )
++        )
++        self.assertFalse(
++            should_participate_search(
++                enabled=True,
++                keyword="三体",
++                site={},
++                site_id=12,
++                selected_site_ids=[3, 5],
++                site_name="夸克盘搜",
++            )
++        )
++
++    def test_should_not_search_without_site_id(self):
++        self.assertFalse(
++            should_participate_search(
++                enabled=True,
++                keyword="三体",
++                site=None,
++                site_id=None,
++                selected_site_ids=[],
++                site_name="夸克盘搜",
++            )
++        )
++
++    def test_should_not_search_when_disabled_or_empty_keyword(self):
++        self.assertFalse(
++            should_participate_search(
++                enabled=False,
++                keyword="三体",
++                site=None,
++                site_id=12,
++                selected_site_ids=[],
++                site_name="夸克盘搜",
++            )
++        )
++        self.assertFalse(
++            should_participate_search(
++                enabled=True,
++                keyword="",
++                site=None,
++                site_id=12,
++                selected_site_ids=[],
++                site_name="夸克盘搜",
++            )
++        )
++
++    def test_nonempty_site_only_when_ours(self):
++        self.assertTrue(
++            should_participate_search(
++                enabled=True,
++                keyword="三体",
++                site={"domain": SITE_DOMAIN, "name": "夸克盘搜"},
++                site_id=12,
++                selected_site_ids=[1],
++                site_name="夸克盘搜",
++            )
++        )
++        self.assertFalse(
++            should_participate_search(
++                enabled=True,
++                keyword="三体",
++                site={"domain": "pt.example", "name": "Other"},
++                site_id=12,
++                selected_site_ids=[],
++                site_name="夸克盘搜",
++            )
++        )
++
++
++if __name__ == "__main__":
++    unittest.main()
++```
++
++- [ ] **Step 2: Run tests to verify they fail**
++
++Run:
++
++```bash
++python -m unittest tests.v3.quarkpansearch.test_site_shell -v
++```
++
++Expected: FAIL with `ModuleNotFoundError: No module named 'site_shell'` (or import error).
++
++- [ ] **Step 3: Implement `site_shell.py`**
++
++Create `plugins.v3/quarkpansearch/site_shell.py`:
++
++```python
++# -*- coding: utf-8 -*-
++"""夸克盘搜站点壳：纯逻辑，无 MoviePilot 宿主依赖。"""
++
++from __future__ import annotations
++
++from typing import Any, Dict, List, Optional
++
++SITE_DOMAIN = "quarkpansearch.local"
++SITE_URL = "http://quarkpansearch.local/"
++INDEXER_ID = "quarkpansearch"
++
++
++def normalize_domain(value: str) -> str:
++    raw = (value or "").strip().lower()
++    raw = raw.replace("https://", "").replace("http://", "").rstrip("/")
++    return raw
++
++
++def build_indexer_dict(site_name: str) -> Dict[str, Any]:
++    """最小 indexer 配置：只为出现在站点目录，不依赖内建爬虫出结果。"""
++    return {
++        "id": INDEXER_ID,
++        "name": site_name,
++        "domain": SITE_DOMAIN,
++        "encoding": "UTF-8",
++        "public": True,
++        "proxy": False,
++        "result_num": 50,
++        "timeout": 30,
++        "search": {
++            "paths": [{"path": "/", "method": "get"}],
++        },
++        "torrents": {
++            "list": {"selector": "body"},
++            "fields": {
++                "title": {"selector": "title"},
++                "downloadvolumefactor": {"case": {"*": 0}},
++                "uploadvolumefactor": {"case": {"*": 1}},
++            },
++        },
++    }
++
++
++def build_site_row(site_name: str) -> Dict[str, Any]:
++    """站点库落库字段。"""
++    return {
++        "name": site_name,
++        "domain": SITE_DOMAIN,
++        "url": SITE_URL,
++        "public": 1,
++        "is_active": True,
++        "pri": 1,
++        "timeout": 15,
++    }
++
++
++def is_our_site(
++    site: Optional[Dict[str, Any]],
++    *,
++    site_id: Optional[int],
++    site_name: str,
++) -> bool:
++    if not isinstance(site, dict) or not site:
++        return False
++    sid = site.get("id")
++    if site_id is not None and sid is not None:
++        try:
++            if int(sid) == int(site_id):
++                return True
++        except (TypeError, ValueError):
++            pass
++    name = str(site.get("name") or "").strip()
++    if name and name == site_name:
++        return True
++    domain = normalize_domain(str(site.get("domain") or ""))
++    return domain == SITE_DOMAIN
++
++
++def should_participate_search(
++    *,
++    enabled: bool,
++    keyword: str,
++    site: Optional[Dict[str, Any]],
++    site_id: Optional[int],
++    selected_site_ids: Optional[List[int]],
++    site_name: str,
++) -> bool:
++    if not enabled or not (keyword or "").strip():
++        return False
++    if site_id is None:
++        return False
++
++    # 非空 site：仅本壳站点继续（兼容按站调用）
++    if isinstance(site, dict) and site:
++        return is_our_site(site, site_id=site_id, site_name=site_name)
++
++    # 全局插件入口 site 为空 / {}
++    selected = list(selected_site_ids or [])
++    if not selected:
++        return True
++    try:
++        return int(site_id) in {int(x) for x in selected}
++    except (TypeError, ValueError):
++        return False
++```
++
++- [ ] **Step 4: Run tests to verify they pass**
++
++Run:
++
++```bash
++python -m unittest tests.v3.quarkpansearch.test_site_shell -v
++```
++
++Expected: all tests PASS.
++
++- [ ] **Step 5: Commit**
++
++```bash
++git add plugins.v3/quarkpansearch/site_shell.py tests/v3/quarkpansearch/test_site_shell.py
++git commit -m "feat(quarkpansearch): add host-free site-shell helpers"
++```
++
++---
++
++### Task 2: Register / unregister site shell in plugin lifecycle
++
++**Files:**
++- Modify: `plugins.v3/quarkpansearch/__init__.py` (class fields, `init_plugin`, `stop_service`; add private methods `_ensure_site_shell`, `_teardown_site_shell`, `_read_indexer_site_ids`)
++- Optionally extend: `tests/v3/quarkpansearch/test_site_shell.py` only if extracting more pure logic — host calls stay in plugin and are verified manually on NAS
++
++**Interfaces:**
++- Consumes: `site_shell.build_indexer_dict`, `build_site_row`, `SITE_DOMAIN`, `SITE_NAME` (existing)
++- Produces: instance `_site_id: Optional[int]`; methods below
++
++- [ ] **Step 1: Add instance field**
++
++Near other class attributes (`_pansou_refresh = False` area), add:
++
++```python
++    _site_id = None  # Optional[int]: 站点库整型 id
++```
++
++- [ ] **Step 2: Implement host helpers on the plugin class**
++
++Add methods (place above `search_torrents`):
++
++```python
++    def _read_indexer_site_ids(self) -> List[int]:
++        """读取系统搜索站点勾选；失败视为全选（空列表）。"""
++        try:
++            from app.application.configuration import get_configured_system_config
++            from app.schemas.types import SystemConfigKey
++
++            raw = get_configured_system_config().get(SystemConfigKey.IndexerSites) or []
++            out: List[int] = []
++            for item in raw:
++                try:
++                    out.append(int(item))
++                except (TypeError, ValueError):
++                    continue
++            return out
++        except Exception as exc:
++            logger.warning(f"【{self.plugin_name}】读取 IndexerSites 失败，按全选处理: {exc}")
++            return []
++
++    def _ensure_site_shell(self) -> None:
++        """注册 indexer + 确保站点库有记录，缓存 _site_id。"""
++        from .site_shell import SITE_DOMAIN, build_indexer_dict, build_site_row
++
++        self._site_id = None
++        try:
++            from app.sdk.network import SitesHelper
++
++            SitesHelper().add_indexer(SITE_DOMAIN, build_indexer_dict(SITE_NAME))
++        except Exception as exc:
++            logger.warning(f"【{self.plugin_name}】add_indexer 失败: {exc}")
++
++        try:
++            from app.sdk._legacy.site import SiteOper
++        except ImportError:
++            try:
++                from app.db.oper.site import SiteOper  # type: ignore
++            except ImportError:
++                logger.warning(f"【{self.plugin_name}】无法导入 SiteOper，站点壳未落库")
++                return
++
++        try:
++            oper = SiteOper()
++            existing = oper.get_by_domain(SITE_DOMAIN)
++            if existing is None:
++                ok, msg = oper.add(**build_site_row(SITE_NAME))
++                if not ok:
++                    logger.warning(f"【{self.plugin_name}】新增站点失败: {msg}")
++                existing = oper.get_by_domain(SITE_DOMAIN)
++            else:
++                # 复用已有记录，纠正展示名 / url
++                try:
++                    oper.update(
++                        int(existing.id),
++                        {"name": SITE_NAME, "url": build_site_row(SITE_NAME)["url"], "is_active": True},
++                    )
++                    existing = oper.get_by_domain(SITE_DOMAIN) or existing
++                except Exception as exc:
++                    logger.debug(f"【{self.plugin_name}】刷新站点行失败（可忽略）: {exc}")
++            if existing is not None and getattr(existing, "id", None) is not None:
++                self._site_id = int(existing.id)
++                logger.info(
++                    f"【{self.plugin_name}】站点壳就绪 id={self._site_id} domain={SITE_DOMAIN}"
++                )
++            else:
++                logger.warning(f"【{self.plugin_name}】站点壳无 id，搜索将不参与")
++        except Exception as exc:
++            logger.warning(f"【{self.plugin_name}】站点库操作失败: {exc}")
++
++    def _remove_site_id_from_configs(self, site_id: int) -> None:
++        try:
++            from app.application.configuration import get_configured_system_config
++            from app.schemas.types import SystemConfigKey
++
++            config = get_configured_system_config()
++            for key in (
++                SystemConfigKey.IndexerSites,
++                SystemConfigKey.MusicIndexerSites,
++                SystemConfigKey.RssSites,
++                SystemConfigKey.MusicRssSites,
++            ):
++                selected = list(config.get(key) or [])
++                if site_id in selected:
++                    config.set(key, [x for x in selected if x != site_id])
++        except Exception as exc:
++            logger.warning(f"【{self.plugin_name}】清理站点勾选配置失败: {exc}")
++
++    def _teardown_site_shell(self) -> None:
++        """停用时删除站点库记录并清理勾选；indexer 无删除 API 则仅不再注册。"""
++        from .site_shell import SITE_DOMAIN
++
++        site_id = self._site_id
++        self._site_id = None
++        try:
++            from app.sdk.network import SitesHelper
++
++            helper = SitesHelper()
++            remover = getattr(helper, "remove_indexer", None) or getattr(
++                helper, "delete_indexer", None
++            )
++            if callable(remover):
++                remover(SITE_DOMAIN)
++        except Exception as exc:
++            logger.debug(f"【{self.plugin_name}】移除 indexer 配置失败（可忽略）: {exc}")
++
++        try:
++            from app.sdk._legacy.site import SiteOper
++        except ImportError:
++            try:
++                from app.db.oper.site import SiteOper  # type: ignore
++            except ImportError:
++                return
++        try:
++            oper = SiteOper()
++            row = oper.get_by_domain(SITE_DOMAIN)
++            if row is not None and getattr(row, "id", None) is not None:
++                sid = int(row.id)
++                oper.delete(sid)
++                self._remove_site_id_from_configs(sid)
++                logger.info(f"【{self.plugin_name}】已删除站点壳 id={sid}")
++            elif site_id is not None:
++                self._remove_site_id_from_configs(int(site_id))
++        except Exception as exc:
++            logger.warning(f"【{self.plugin_name}】删除站点壳失败: {exc}")
++```
++
++If the working tree’s `__init__.py` is mojibake/locked: copy to a temp file, apply patches, then replace the locked file (same approach used previously with `__init__.py.fixed`).
++
++- [ ] **Step 3: Call ensure/teardown from lifecycle**
++
++At end of `init_plugin`, after other sync work when enabled — and always clear when disabled:
++
++```python
++        if self._enabled:
++            self._ensure_site_shell()
++        else:
++            self._teardown_site_shell()
++```
++
++Replace `stop_service`:
++
++```python
++    def stop_service(self) -> None:
++        """停用时拆除站点壳。"""
++        self._teardown_site_shell()
++```
++
++- [ ] **Step 4: Smoke-check imports (syntax)**
++
++Run:
++
++```bash
++python -c "import ast; ast.parse(open('plugins.v3/quarkpansearch/__init__.py', encoding='utf-8').read()); print('ok')"
++python -m unittest tests.v3.quarkpansearch.test_site_shell -v
++```
++
++Expected: `ok` and tests PASS.
++
++- [ ] **Step 5: Commit**
++
++```bash
++git add plugins.v3/quarkpansearch/__init__.py
++git commit -m "feat(quarkpansearch): register virtual site shell on enable"
++```
++
++---
++
++### Task 3: Wire search filter + `TorrentInfo.site`
++
++**Files:**
++- Modify: `plugins.v3/quarkpansearch/__init__.py` (`search_torrents`, `_build_torrent_info`)
++
++**Interfaces:**
++- Consumes: `should_participate_search`, `_read_indexer_site_ids`, `_site_id`, `SITE_NAME`
++- Produces: search respects site selection; torrents carry integer `site`
++
++- [ ] **Step 1: Update `search_torrents` gate**
++
++Replace the early return:
++
++```python
++        if site or not keyword or not self.get_state():
++            return []
++```
++
++with:
++
++```python
++        from .site_shell import should_participate_search
++
++        selected_ids = self._read_indexer_site_ids()
++        if not should_participate_search(
++            enabled=self.get_state(),
++            keyword=keyword or "",
++            site=site if isinstance(site, dict) else None,
++            site_id=self._site_id,
++            selected_site_ids=selected_ids,
++            site_name=SITE_NAME,
++        ):
++            return []
++```
++
++Keep page>0 early return and PanSou body unchanged.
++
++- [ ] **Step 2: Stamp `site` on `TorrentInfo`**
++
++In `_build_torrent_info`, add `site=self._site_id` to the `TorrentInfo(...)` constructor (alongside existing `site_name=SITE_NAME`).
++
++Example fragment:
++
++```python
++            return TorrentInfo(
++                site=self._site_id,
++                site_name=SITE_NAME,
++                site_cookie=None,
++                # ... remainder unchanged ...
++            )
++```
++
++- [ ] **Step 3: Re-run unit tests + parse check**
++
++```bash
++python -m unittest tests.v3.quarkpansearch.test_helpers tests.v3.quarkpansearch.test_site_shell -v
++python -c "import ast; ast.parse(open('plugins.v3/quarkpansearch/__init__.py', encoding='utf-8').read()); print('ok')"
++```
++
++Expected: PASS / `ok`.
++
++- [ ] **Step 4: Commit**
++
++```bash
++git add plugins.v3/quarkpansearch/__init__.py
++git commit -m "feat(quarkpansearch): filter search by site shell and set TorrentInfo.site"
++```
++
++---
++
++### Task 4: Docs + version bump 1.3.0
++
++**Files:**
++- Modify: `plugins.v3/quarkpansearch/__init__.py` (`plugin_version = "1.3.0"`)
++- Modify: `plugins.v3/quarkpansearch/README.md`
++- Modify: `package.v3.json`
++
++**Interfaces:** none
++
++- [ ] **Step 1: Bump `plugin_version`**
++
++In `__init__.py`:
++
++```python
++    plugin_version = "1.3.0"
++```
++
++- [ ] **Step 2: Update README**
++
++After「订阅怎么用」section (or under 注意), add:
++
++```markdown
++## 站点壳（搜索 / 订阅勾选）
++
++启用插件后会注册虚拟站点 **夸克盘搜**（`quarkpansearch.local`）：
++
++1. 打开 **设置 → 站点**，应能看到该站（连接测试失败可忽略）。
++2. 在 **搜索站点** / **订阅站点** 中勾选「夸克盘搜」后才会参与对应搜索。
++3. 未勾选且搜索站点列表非空时，本插件不返回结果；搜索站点为空表示全选，仍会参与。
++4. 停用或卸载插件时会删除该虚拟站点记录。
++
++真正检索仍走 PanSou；下载仍拦截为 QAS 转存。内建索引器对该虚拟站的爬取结果可忽略。
++```
++
++Also tweak the opening bullet if it still implies “always mixed in without site selection”.
++
++- [ ] **Step 3: Update `package.v3.json`**
++
++Set `"version": "1.3.0"` and add history:
++
++```json
++"v1.3.0": "注册夸克盘搜站点壳：可在搜索站点/订阅站点中勾选；结果带站点 ID。"
++```
++
++Keep existing history keys.
++
++- [ ] **Step 4: Commit**
++
++```bash
++git add plugins.v3/quarkpansearch/__init__.py plugins.v3/quarkpansearch/README.md package.v3.json
++git commit -m "chore(quarkpansearch): bump 1.3.0 for site-shell selectable indexer"
++```
++
++---
++
++### Task 5: Manual verification on running MoviePilot (NAS)
++
++**Files:** none (deploy + UI)
++
++- [ ] **Step 1: Deploy**
++
++Copy `plugins.v3/quarkpansearch/*` to host `app/plugins/quarkpansearch/` (real files, not junction). Restart MoviePilot or reload plugins. Confirm market/runtime version shows **1.3.0**.
++
++- [ ] **Step 2: Enable + find site**
++
++Enable QuarkPanSearch → 设置 → 站点 → 确认「夸克盘搜」存在。勾选进搜索站点与订阅站点。
++
++- [ ] **Step 3: Search matrix**
++
++| 操作 | 期望 |
++| --- | --- |
++| 仅勾选夸克盘搜后搜索 | 有夸克结果；结果站点名为夸克盘搜 |
++| 取消勾选夸克且仍有其它站点 | 无夸克结果 |
++| 搜索站点配置为空（全选） | 有夸克结果 |
++| 下载一条夸克结果 | 走 QAS 转存，不进默认下载器 |
++| 停用插件 | 站点列表中夸克壳消失（或已删除） |
++
++- [ ] **Step 4: Commit any fixups** only if bugs found; otherwise done.
++
++---
++
++## Spec coverage (self-review)
++
++| Spec requirement | Task |
++| --- | --- |
++| add_indexer + SiteOper row + cache id | Task 2 |
++| Search self-filter / empty=all / no id ⇒ no search | Task 1 + 3 |
++| `TorrentInfo.site` set | Task 3 |
++| Teardown delete site + clean configs | Task 2 |
++| Reuse existing domain conflict | Task 2 `_ensure_site_shell` |
++| README + no auto IndexerSites write | Task 4 |
++| QAS / download unchanged | (no task — leave code) |
++| Manual selectable UI check | Task 5 |
++
++No placeholders remaining. Types consistent: `_site_id: Optional[int]`, `selected_site_ids: List[int]`.
+diff --git a/package.v3.json b/package.v3.json
+index c81cd15..ad0ffe2 100644
+--- a/package.v3.json
++++ b/package.v3.json
+@@ -1,15 +1,16 @@
+ {
+   "QuarkPanSearch": {
+     "name": "夸克盘搜",
+     "description": "资源搜索与订阅搜索展示夸克结果；扫码获取 Cookie 并同步 QAS；转存后云解压与 SmartStrm。",
+     "labels": "夸克,网盘,PanSou,搜索,订阅,转存,Cookie,扫码,SmartStrm,STRM,解压",
+-    "version": "1.2.1",
++    "version": "1.3.0",
+     "icon": "Cloud.png",
+     "author": "luyanan",
+     "level": 1,
+     "history": {
++      "v1.3.0": "注册夸克盘搜站点壳：可在搜索站点/订阅站点中勾选；结果带站点 ID。",
+       "v1.1.9": "修复配置页加载失败：安装 ID 与运行类名统一为 QuarkPanSearch。",
+       "v1.1.8": "转存历史每行末尾显示重试按钮。",
+       "v1.1.7": "修复扫码 iframe 鉴权；转存历史改为表格摘要，仅保留最近记录。",
+       "v1.1.6": "优化：关云解压也同步QAS、统一开关解析、缩短转存锁、扫码不再带Token/外链图床；SmartStrm与云解压合并写入；连通性更诚实；历史可重试；async搜索进线程池。",
+       "v1.1.5": "支持配置 QAS 云解压(auto_unarchive)：保存时同步全局参数，转存任务注入 addition 自动解压 zip/rar/7z（需 SVIP）。",
+diff --git a/plugins.v3/quarkpansearch/README.md b/plugins.v3/quarkpansearch/README.md
+index 2084cc4..39ad359 100644
+--- a/plugins.v3/quarkpansearch/README.md
++++ b/plugins.v3/quarkpansearch/README.md
+@@ -1,10 +1,10 @@
+ ﻿# 夸克盘搜 (QuarkPanSearch)
+ 
+ ## 做什么
+ 
+-1. 作为 MoviePilot **资源搜索源**，通过 PanSou 返回夸克分享列表（可与 BT/PT 混排，或只选本源）。
++1. 作为 MoviePilot **资源搜索源**，通过 PanSou 返回夸克分享列表。需在 **搜索站点** 中勾选「夸克盘搜」才会参与（可与 BT/PT 混排，或只选本源）。
+ 2. **订阅搜索**同样会调用本插件；命中后自动下载走同一套转存逻辑。
+ 3. 监听 `ResourceDownload`：当结果是夸克链接时，**取消默认下载器**，改为调用 quark-auto-save 转存。
+ 
+ ## 配置要点
+ 
+@@ -30,10 +30,21 @@
+ 2. MoviePilot 开启订阅搜索（定时或手动补全）。
+ 3. 订阅过滤规则建议包含 `WEB-DL` 或你在「订阅兼容标签」里填的词；若规则只认 `BluRay/Remux`，网盘结果仍会被刷掉，可给该订阅换更宽松的规则组。
+ 4. 命中后自动下载 → 插件拦截 → QAS 转存到「根目录/分类/片名」。
+ 5. 订阅站点恢复搜索（`pending_site_ids`）时，宿主可能暂时跳过插件源；新一轮完整搜索会再次包含本插件。
+ 
++## 站点壳（搜索 / 订阅勾选）
++
++启用插件后会注册虚拟站点 **夸克盘搜**（`quarkpansearch.local`）：
++
++1. 打开 **设置 → 站点**，应能看到该站（连接测试失败可忽略）。
++2. 在 **搜索站点** / **订阅站点** 中勾选「夸克盘搜」后才会参与对应搜索。
++3. 未勾选且搜索站点列表非空时，本插件不返回结果；搜索站点为空表示全选，仍会参与。
++4. 停用或卸载插件时会删除该虚拟站点记录。
++
++真正检索仍走 PanSou；下载仍拦截为 QAS 转存。内建索引器对该虚拟站的爬取结果可忽略。
++
+ ## Cookie 说明
+ 
+ | 组件 | 是否需要夸克 Cookie | 本插件如何处理 |
+ | --- | --- | --- |
+ | **QAS** | 需要（转存/预检） | 插件保存后自动 `POST /update` 写入 |
+diff --git a/plugins.v3/quarkpansearch/__init__.py b/plugins.v3/quarkpansearch/__init__.py
+index 8632993..4cdf0c1 100644
+--- a/plugins.v3/quarkpansearch/__init__.py
++++ b/plugins.v3/quarkpansearch/__init__.py
+@@ -60,11 +60,11 @@ class QuarkPanSearch(_PluginBase):
+     """PanSou 夸克搜索源 + 下载拦截转存到 quark-auto-save。"""
+ 
+     plugin_name = "夸克盘搜"
+     plugin_desc = "资源搜索/订阅搜索出夸克结果；扫码获取 Cookie 并同步到 QAS；转存后由 QAS 触发 SmartStrm"
+     plugin_icon = "Cloud.png"
+-    plugin_version = "1.2.1"
++    plugin_version = "1.3.0"
+     plugin_author = "luyanan"
+     author_url = "https://github.com/luyanan"
+     plugin_config_prefix = "quarkpansearch_"
+     plugin_order = 28
+     auth_level = 1
+@@ -101,10 +101,11 @@ class QuarkPanSearch(_PluginBase):
+     _global_interval = 10
+     _black_words = BLACK_WORDS_DEFAULT
+     _max_results = 50
+     _search_timeout = 20
+     _pansou_refresh = False
++    _site_id = None  # Optional[int]: 站点库整型 id
+     _last_submit_at = 0.0
+     _lock = threading.Lock()
+ 
+     def init_plugin(self, config: Optional[dict] = None) -> None:
+         """读取配置并建立运行状态。"""
+@@ -196,10 +197,15 @@ class QuarkPanSearch(_PluginBase):
+                 if msg and "无需" not in msg and "无插件" not in msg:
+                     logger.info(f"【{self.plugin_name}】{msg}")
+             else:
+                 logger.warning(f"【{self.plugin_name}】同步 QAS 插件配置失败: {msg}")
+ 
++        if self._enabled:
++            self._ensure_site_shell()
++        else:
++            self._teardown_site_shell()
++
+     def get_state(self) -> bool:
+         """插件是否启用。"""
+         return bool(self._enabled)
+ 
+     @staticmethod
+@@ -328,12 +334,135 @@ class QuarkPanSearch(_PluginBase):
+                 "summary": "扫码登录页面（打开后用夸克 App 扫一扫）",
+             },
+         ]
+ 
+     def stop_service(self) -> None:
+-        """无常驻后台服务。"""
+-        return None
++        """停用时拆除站点壳。"""
++        self._teardown_site_shell()
++
++    def _read_indexer_site_ids(self) -> List[int]:
++        """读取系统搜索站点勾选；失败视为全选（空列表）。"""
++        try:
++            from app.application.configuration import get_configured_system_config
++            from app.schemas.types import SystemConfigKey
++
++            raw = get_configured_system_config().get(SystemConfigKey.IndexerSites) or []
++            out: List[int] = []
++            for item in raw:
++                try:
++                    out.append(int(item))
++                except (TypeError, ValueError):
++                    continue
++            return out
++        except Exception as exc:
++            logger.warning(f"【{self.plugin_name}】读取 IndexerSites 失败，按全选处理: {exc}")
++            return []
++
++    def _ensure_site_shell(self) -> None:
++        """注册 indexer + 确保站点库有记录，缓存 _site_id。"""
++        from .site_shell import SITE_DOMAIN, build_indexer_dict, build_site_row
++
++        self._site_id = None
++        try:
++            from app.sdk.network import SitesHelper
++
++            SitesHelper().add_indexer(SITE_DOMAIN, build_indexer_dict(SITE_NAME))
++        except Exception as exc:
++            logger.warning(f"【{self.plugin_name}】add_indexer 失败: {exc}")
++
++        try:
++            from app.sdk._legacy.site import SiteOper
++        except ImportError:
++            try:
++                from app.db.oper.site import SiteOper  # type: ignore
++            except ImportError:
++                logger.warning(f"【{self.plugin_name}】无法导入 SiteOper，站点壳未落库")
++                return
++
++        try:
++            oper = SiteOper()
++            existing = oper.get_by_domain(SITE_DOMAIN)
++            if existing is None:
++                ok, msg = oper.add(**build_site_row(SITE_NAME))
++                if not ok:
++                    logger.warning(f"【{self.plugin_name}】新增站点失败: {msg}")
++                existing = oper.get_by_domain(SITE_DOMAIN)
++            else:
++                # 复用已有记录，纠正展示名 / url
++                try:
++                    oper.update(
++                        int(existing.id),
++                        {"name": SITE_NAME, "url": build_site_row(SITE_NAME)["url"], "is_active": True},
++                    )
++                    existing = oper.get_by_domain(SITE_DOMAIN) or existing
++                except Exception as exc:
++                    logger.debug(f"【{self.plugin_name}】刷新站点行失败（可忽略）: {exc}")
++            if existing is not None and getattr(existing, "id", None) is not None:
++                self._site_id = int(existing.id)
++                logger.info(
++                    f"【{self.plugin_name}】站点壳就绪 id={self._site_id} domain={SITE_DOMAIN}"
++                )
++            else:
++                logger.warning(f"【{self.plugin_name}】站点壳无 id，搜索将不参与")
++        except Exception as exc:
++            logger.warning(f"【{self.plugin_name}】站点库操作失败: {exc}")
++
++    def _remove_site_id_from_configs(self, site_id: int) -> None:
++        try:
++            from app.application.configuration import get_configured_system_config
++            from app.schemas.types import SystemConfigKey
++
++            config = get_configured_system_config()
++            for key in (
++                SystemConfigKey.IndexerSites,
++                SystemConfigKey.MusicIndexerSites,
++                SystemConfigKey.RssSites,
++                SystemConfigKey.MusicRssSites,
++            ):
++                selected = list(config.get(key) or [])
++                if site_id in selected:
++                    config.set(key, [x for x in selected if x != site_id])
++        except Exception as exc:
++            logger.warning(f"【{self.plugin_name}】清理站点勾选配置失败: {exc}")
++
++    def _teardown_site_shell(self) -> None:
++        """停用时删除站点库记录并清理勾选；indexer 无删除 API 则仅不再注册。"""
++        from .site_shell import SITE_DOMAIN
++
++        site_id = self._site_id
++        self._site_id = None
++        try:
++            from app.sdk.network import SitesHelper
++
++            helper = SitesHelper()
++            remover = getattr(helper, "remove_indexer", None) or getattr(
++                helper, "delete_indexer", None
++            )
++            if callable(remover):
++                remover(SITE_DOMAIN)
++        except Exception as exc:
++            logger.debug(f"【{self.plugin_name}】移除 indexer 配置失败（可忽略）: {exc}")
++
++        try:
++            from app.sdk._legacy.site import SiteOper
++        except ImportError:
++            try:
++                from app.db.oper.site import SiteOper  # type: ignore
++            except ImportError:
++                return
++        try:
++            oper = SiteOper()
++            row = oper.get_by_domain(SITE_DOMAIN)
++            if row is not None and getattr(row, "id", None) is not None:
++                sid = int(row.id)
++                oper.delete(sid)
++                self._remove_site_id_from_configs(sid)
++                logger.info(f"【{self.plugin_name}】已删除站点壳 id={sid}")
++            elif site_id is not None:
++                self._remove_site_id_from_configs(int(site_id))
++        except Exception as exc:
++            logger.warning(f"【{self.plugin_name}】删除站点壳失败: {exc}")
+ 
+     # ------------------------------------------------------------------ search
+ 
+     def search_torrents(
+         self,
+@@ -345,11 +474,21 @@ class QuarkPanSearch(_PluginBase):
+         """
+         插件资源源入口。
+ 
+         宿主在聚合搜索时会以空 site 调用；普通站点搜索不会走这里。
+         """
+-        if site or not keyword or not self.get_state():
++        from .site_shell import should_participate_search
++
++        selected_ids = self._read_indexer_site_ids()
++        if not should_participate_search(
++            enabled=self.get_state(),
++            keyword=keyword or "",
++            site=site if isinstance(site, dict) else None,
++            site_id=self._site_id,
++            selected_site_ids=selected_ids,
++            site_name=SITE_NAME,
++        ):
+             return []
+         # 分页：PanSou 无真实分页，仅第一页返回
+         try:
+             page_no = int(page or 0)
+         except (TypeError, ValueError):
+@@ -395,11 +534,10 @@ class QuarkPanSearch(_PluginBase):
+             f"【{self.plugin_name}】搜索完成 keyword={keyword!r} 返回 {len(torrents)} 条"
+             f"（订阅增强={'开' if self._subscribe_boost else '关'}）"
+         )
+         return torrents
+ 
+-
+     @staticmethod
+     def _normalize_pubdate(raw: Any) -> str:
+         """把 PanSou 时间规范成 MoviePilot 可用的本地时间；无效则用当前时间。
+ 
+         PanSou 常返回 0001-01-01T00:00:00Z 等占位值。空/非法 pubdate 会让
+@@ -477,10 +615,11 @@ class QuarkPanSearch(_PluginBase):
+             # 网盘转存无下载流量计费，按 FREE 处理，便于命中常见优先级规则
+             downloadvolumefactor = 0.0
+ 
+         try:
+             return TorrentInfo(
++                site=self._site_id,
+                 site_name=SITE_NAME,
+                 site_cookie=None,
+                 site_ua=None,
+                 site_proxy=False,
+                 site_order=0,
+@@ -969,19 +1108,19 @@ class QuarkPanSearch(_PluginBase):
+             return {"success": True, "message": "已清空转存历史", "data": {"count": 0}}
+         except Exception as exc:
+             return {"success": False, "message": str(exc), "data": None}
+ 
+     def api_quark_qr_start(self) -> Dict[str, Any]:
+-        """开始扫码会话，返回二维码 URL / 图片（配置阶段无需先启用）。"""
++        """开始扫码会话，返回二维码 URL / 图片。"""
+         try:
+             data = qr_manager.start()
+             return {"success": True, "message": "请用夸克 App 扫码", **data}
+         except Exception as exc:
+             return {"success": False, "message": str(exc)}
+ 
+     def api_quark_qr_poll(self, session_id: str = "") -> Dict[str, Any]:
+-        """轮询扫码；成功则保存 Cookie 并同步 QAS（配置阶段无需先启用）。"""
++        """轮询扫码；成功则保存 Cookie 并同步 QAS。"""
+         result = qr_manager.poll(session_id)
+         status = str(result.get("status") or "")
+         if status != "authorized":
+             return {
+                 "success": status == "waiting",
+@@ -2893,6 +3032,5 @@ class QuarkPanSearch(_PluginBase):
+                 break
+             parts.append(token)
+         cleaned = " ".join(parts).strip() or (title or "").strip() or "夸克转存"
+         cleaned = re.sub(r"\s+", " ", cleaned)
+         return cleaned[:80]
+-
+diff --git a/plugins.v3/quarkpansearch/site_shell.py b/plugins.v3/quarkpansearch/site_shell.py
+new file mode 100644
+index 0000000..4601381
+--- /dev/null
++++ b/plugins.v3/quarkpansearch/site_shell.py
+@@ -0,0 +1,104 @@
++# -*- coding: utf-8 -*-
++"""夸克盘搜站点壳：纯逻辑，无 MoviePilot 宿主依赖。"""
++
++from __future__ import annotations
++
++from typing import Any, Dict, List, Optional
++
++SITE_DOMAIN = "quarkpansearch.local"
++SITE_URL = "http://quarkpansearch.local/"
++INDEXER_ID = "quarkpansearch"
++
++
++def normalize_domain(value: str) -> str:
++    raw = (value or "").strip().lower()
++    raw = raw.replace("https://", "").replace("http://", "").rstrip("/")
++    return raw
++
++
++def build_indexer_dict(site_name: str) -> Dict[str, Any]:
++    """最小 indexer 配置：只为出现在站点目录，不依赖内建爬虫出结果。"""
++    return {
++        "id": INDEXER_ID,
++        "name": site_name,
++        "domain": SITE_DOMAIN,
++        "encoding": "UTF-8",
++        "public": True,
++        "proxy": False,
++        "result_num": 50,
++        "timeout": 30,
++        "search": {
++            "paths": [{"path": "/", "method": "get"}],
++        },
++        "torrents": {
++            "list": {"selector": "body"},
++            "fields": {
++                "title": {"selector": "title"},
++                "downloadvolumefactor": {"case": {"*": 0}},
++                "uploadvolumefactor": {"case": {"*": 1}},
++            },
++        },
++    }
++
++
++def build_site_row(site_name: str) -> Dict[str, Any]:
++    """站点库落库字段。"""
++    return {
++        "name": site_name,
++        "domain": SITE_DOMAIN,
++        "url": SITE_URL,
++        "public": 1,
++        "is_active": True,
++        "pri": 1,
++        "timeout": 15,
++    }
++
++
++def is_our_site(
++    site: Optional[Dict[str, Any]],
++    *,
++    site_id: Optional[int],
++    site_name: str,
++) -> bool:
++    if not isinstance(site, dict) or not site:
++        return False
++    sid = site.get("id")
++    if site_id is not None and sid is not None:
++        try:
++            if int(sid) == int(site_id):
++                return True
++        except (TypeError, ValueError):
++            pass
++    name = str(site.get("name") or "").strip()
++    if name and name == site_name:
++        return True
++    domain = normalize_domain(str(site.get("domain") or ""))
++    return domain == SITE_DOMAIN
++
++
++def should_participate_search(
++    *,
++    enabled: bool,
++    keyword: str,
++    site: Optional[Dict[str, Any]],
++    site_id: Optional[int],
++    selected_site_ids: Optional[List[int]],
++    site_name: str,
++) -> bool:
++    if not enabled or not (keyword or "").strip():
++        return False
++    if site_id is None:
++        return False
++
++    # 非空 site：仅本站站点继续（兼容按站调用）
++    if isinstance(site, dict) and site:
++        return is_our_site(site, site_id=site_id, site_name=site_name)
++
++    # 全局插件入口 site 为空 / {}
++    selected = list(selected_site_ids or [])
++    if not selected:
++        return True
++    try:
++        return int(site_id) in {int(x) for x in selected}
++    except (TypeError, ValueError):
++        return False
+diff --git a/tests/v3/quarkpansearch/test_site_shell.py b/tests/v3/quarkpansearch/test_site_shell.py
+new file mode 100644
+index 0000000..a36903f
+--- /dev/null
++++ b/tests/v3/quarkpansearch/test_site_shell.py
+@@ -0,0 +1,145 @@
++# -*- coding: utf-8 -*-
++from __future__ import annotations
++
++import sys
++import unittest
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[3]
++PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
++sys.path.insert(0, str(PLUGIN))
++
++from site_shell import (  # noqa: E402
++    INDEXER_ID,
++    SITE_DOMAIN,
++    SITE_URL,
++    build_indexer_dict,
++    build_site_row,
++    is_our_site,
++    should_participate_search,
++)
++
++
++class SiteShellTests(unittest.TestCase):
++    def test_payloads(self):
++        idx = build_indexer_dict("夸克盘搜")
++        self.assertEqual(idx["id"], INDEXER_ID)
++        self.assertEqual(idx["domain"], SITE_DOMAIN)
++        self.assertEqual(idx["name"], "夸克盘搜")
++        self.assertTrue(idx["public"])
++        row = build_site_row("夸克盘搜")
++        self.assertEqual(row["domain"], SITE_DOMAIN)
++        self.assertEqual(row["url"], SITE_URL)
++        self.assertEqual(row["name"], "夸克盘搜")
++        self.assertEqual(row["public"], 1)
++        self.assertTrue(row["is_active"])
++
++    def test_is_our_site_by_domain_name_id(self):
++        self.assertTrue(
++            is_our_site(
++                {"domain": "http://quarkpansearch.local/", "name": "x"},
++                site_id=9,
++                site_name="夸克盘搜",
++            )
++        )
++        self.assertTrue(
++            is_our_site({"name": "夸克盘搜"}, site_id=9, site_name="夸克盘搜")
++        )
++        self.assertTrue(is_our_site({"id": 9}, site_id=9, site_name="夸克盘搜"))
++        self.assertFalse(
++            is_our_site({"domain": "other.local", "name": "PT"}, site_id=9, site_name="夸克盘搜")
++        )
++
++    def test_should_participate_global_empty_selected_means_all(self):
++        self.assertTrue(
++            should_participate_search(
++                enabled=True,
++                keyword="三体",
++                site=None,
++                site_id=12,
++                selected_site_ids=[],
++                site_name="夸克盘搜",
++            )
++        )
++
++    def test_should_participate_global_requires_id_in_selected(self):
++        self.assertTrue(
++            should_participate_search(
++                enabled=True,
++                keyword="三体",
++                site={},
++                site_id=12,
++                selected_site_ids=[3, 12],
++                site_name="夸克盘搜",
++            )
++        )
++        self.assertFalse(
++            should_participate_search(
++                enabled=True,
++                keyword="三体",
++                site={},
++                site_id=12,
++                selected_site_ids=[3, 5],
++                site_name="夸克盘搜",
++            )
++        )
++
++    def test_should_not_search_without_site_id(self):
++        self.assertFalse(
++            should_participate_search(
++                enabled=True,
++                keyword="三体",
++                site=None,
++                site_id=None,
++                selected_site_ids=[],
++                site_name="夸克盘搜",
++            )
++        )
++
++    def test_should_not_search_when_disabled_or_empty_keyword(self):
++        self.assertFalse(
++            should_participate_search(
++                enabled=False,
++                keyword="三体",
++                site=None,
++                site_id=12,
++                selected_site_ids=[],
++                site_name="夸克盘搜",
++            )
++        )
++        self.assertFalse(
++            should_participate_search(
++                enabled=True,
++                keyword="",
++                site=None,
++                site_id=12,
++                selected_site_ids=[],
++                site_name="夸克盘搜",
++            )
++        )
++
++    def test_nonempty_site_only_when_ours(self):
++        self.assertTrue(
++            should_participate_search(
++                enabled=True,
++                keyword="三体",
++                site={"domain": SITE_DOMAIN, "name": "夸克盘搜"},
++                site_id=12,
++                selected_site_ids=[1],
++                site_name="夸克盘搜",
++            )
++        )
++        self.assertFalse(
++            should_participate_search(
++                enabled=True,
++                keyword="三体",
++                site={"domain": "pt.example", "name": "Other"},
++                site_id=12,
++                selected_site_ids=[],
++                site_name="夸克盘搜",
++            )
++        )
++
++
++if __name__ == "__main__":
++    unittest.main()

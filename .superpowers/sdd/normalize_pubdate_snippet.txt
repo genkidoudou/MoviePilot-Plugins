@@ -1,0 +1,49 @@
+﻿
+>     def _normalize_pubdate(raw: Any) -> str:
+          """把 PanSou 时间规范成 MoviePilot 可用的本地时间；无效则用当前时间。
+  
+          PanSou 常返回 0001-01-01T00:00:00Z 等占位值。空/非法 pubdate 会让
+          pub_minutes()=0，宿主按发布时间筛选时把结果整批刷掉，表现为搜索中可见、结束后消失。
+          """
+          from datetime import datetime
+  
+          now = datetime.now()
+          text = str(raw or '').strip()
+          if not text:
+              return now.strftime('%Y-%m-%d %H:%M:%S')
+  
+          cleaned = text.replace('T', ' ').replace('Z', '')
+          cleaned = cleaned.split('+')[0].split('.')[0].strip()
+          parsed = None
+          for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d', '%Y/%m/%d %H:%M:%S', '%Y/%m/%d'):
+              try:
+                  parsed = datetime.strptime(cleaned, fmt)
+                  break
+              except ValueError:
+                  continue
+          if parsed is None:
+              try:
+                  from dateutil import parser as date_parser
+                  parsed = date_parser.parse(text)
+                  if getattr(parsed, 'tzinfo', None) is not None:
+                      parsed = parsed.astimezone().replace(tzinfo=None)
+              except Exception:
+                  parsed = None
+  
+          if parsed is None or parsed.year < 2000 or parsed.year > now.year + 1:
+              return now.strftime('%Y-%m-%d %H:%M:%S')
+          return parsed.strftime('%Y-%m-%d %H:%M:%S')
+  
+      def _build_torrent_info(
+          self,
+          item: Dict[str, Any],
+          title: str,
+          link: str,
+          mtype: Any = None,
+      ) -> Optional[TorrentInfo]:
+          """
+          构造可进入资源搜索/订阅匹配的 TorrentInfo。
+  
+          订阅筛选规则常检查做种数、体积、FREE 与画质关键词；网盘结果本身没有这些字段，
+
+
