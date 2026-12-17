@@ -18,7 +18,7 @@ try:
 except ImportError:
     from app.schemas.context import TorrentInfo  # type: ignore
 
-from .pansou import PanSouClient, is_quark_share, normalize_quark_url
+from .search.pansou.client import PanSouClient, is_quark_share, normalize_quark_url
 from .qas import QuarkAutoSaveClient
 from .quark_qr import qr_manager
 from .util import as_bool

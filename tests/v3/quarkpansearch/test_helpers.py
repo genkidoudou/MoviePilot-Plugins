@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[3]
 PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
 sys.path.insert(0, str(PLUGIN))
 
-from pansou import PanSouClient, is_quark_share, normalize_quark_url  # noqa: E402
+from search.pansou.client import PanSouClient, is_quark_share, normalize_quark_url  # noqa: E402
 from qas import QuarkAutoSaveClient  # noqa: E402
 from util import as_bool  # noqa: E402
 
@@ -114,7 +114,7 @@ class PanSouParseTests(unittest.TestCase):
         results = []
         seen = set()
         for item in items:
-            from pansou import normalize_quark_url, is_quark_share
+            from search.pansou.client import normalize_quark_url, is_quark_share
 
             share = normalize_quark_url(str(item.get("url") or ""), str(item.get("password") or ""))
             if not is_quark_share(share) or share in seen:

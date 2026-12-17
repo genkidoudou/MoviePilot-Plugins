@@ -43,10 +43,12 @@ class PanSouClient:
         base_url: str,
         token: str = "",
         timeout: int = 20,
+        retries: int = 1,
     ) -> None:
         self.base_url = (base_url or "").rstrip("/")
         self.token = (token or "").strip()
         self.timeout = max(5, int(timeout or 20))
+        self.retries = max(0, int(retries if retries is not None else 1))
         self.last_error = ""
 
     def search(self, keyword: str, refresh: bool = False) -> List[Dict[str, Any]]:
@@ -67,18 +69,22 @@ class PanSouClient:
             "refresh": bool(refresh),
         }
         url = f"{self.base_url}/api/search"
+        params = {
+            "kw": keyword,
+            "cloud_types": "quark",
+            "res": "merge",
+            "src": "all",
+            "refresh": "true" if refresh else "false",
+        }
 
-        # 优先 POST；部分部署只开了 GET
-        data = self._request_json("POST", url, headers=headers, json_body=payload)
-        if data is None:
-            params = {
-                "kw": keyword,
-                "cloud_types": "quark",
-                "res": "merge",
-                "src": "all",
-                "refresh": "true" if refresh else "false",
-            }
-            data = self._request_json("GET", url, headers=headers, params=params)
+        data = None
+        attempts = self.retries + 1
+        for _ in range(attempts):
+            data = self._request_json("POST", url, headers=headers, json_body=payload)
+            if data is None:
+                data = self._request_json("GET", url, headers=headers, params=params)
+            if data:
+                break
         if not data:
             return []
 
@@ -145,7 +151,6 @@ class PanSouClient:
         """兼容 merge / results / 扁平 data 三种返回。"""
         data = body.get("data") if isinstance(body.get("data"), dict) else body
         if not isinstance(data, dict):
-            # 极少数旧接口直接返回 list
             if isinstance(body.get("data"), list):
                 return [x for x in body["data"] if isinstance(x, dict)]
             return []
