@@ -1,5 +1,5 @@
 {
-  "quarkpansearch": {
+  "QuarkPanSearch": {
     "name": "夸克盘搜",
     "description": "资源搜索与订阅搜索展示夸克结果；扫码获取 Cookie 并同步 QAS；转存后云解压与 SmartStrm。",
     "labels": "夸克,网盘,PanSou,搜索,订阅,转存,Cookie,扫码,SmartStrm,STRM,解压",
