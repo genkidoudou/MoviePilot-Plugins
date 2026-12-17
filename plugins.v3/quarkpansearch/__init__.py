@@ -56,13 +56,13 @@ def _set_field(obj: Any, name: str, value: Any) -> None:
         pass
 
 
-class quarkpansearch(_PluginBase):
-    """PanSou 夸克搜索源 + 下载拦截转存到 quark-auto-save。"""
+class QuarkPanSearch(_PluginBase):
+    """PanSou / SeedHub 夸克搜索源 + 下载拦截转存到 quark-auto-save。"""
 
     plugin_name = "夸克盘搜"
-    plugin_desc = "资源搜索/订阅搜索出夸克结果；扫码获取 Cookie 并同步到 QAS；转存后由 QAS 触发 SmartStrm"
+    plugin_desc = "资源搜索/订阅搜索出夸克结果（PanSou + SeedHub）；扫码获取 Cookie 并同步到 QAS；转存后由 QAS 触发 SmartStrm"
     plugin_icon = "Cloud.png"
-    plugin_version = "1.3.6"
+    plugin_version = "1.4.0"
     plugin_author = "luyanan"
     author_url = "https://github.com/luyanan"
     plugin_config_prefix = "quarkpansearch_"
@@ -3564,5 +3564,5 @@ class quarkpansearch(_PluginBase):
         cleaned = re.sub(r"\s+", " ", cleaned)
         return cleaned[:80]
 
-# Compat alias if old references expect PascalCase.\r
-QuarkPanSearch = quarkpansearch
+# Compat alias if a host still loads the lowercase identity.
+quarkpansearch = QuarkPanSearch
