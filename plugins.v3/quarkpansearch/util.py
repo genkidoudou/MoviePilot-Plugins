@@ -15,3 +15,12 @@ def as_bool(value: Any, default: bool = False) -> bool:
     if value is False or value == 0:
         return False
     return bool(value)
+
+
+def torrent_result_labels(source: str) -> list[str]:
+    """搜索结果标签：固定夸克/网盘，来源用 candidate.source（pansou/seedhub），不写死 PanSou。"""
+    labels = ["夸克", "网盘"]
+    src = (source or "").strip()
+    if src:
+        labels.append(src)
+    return labels

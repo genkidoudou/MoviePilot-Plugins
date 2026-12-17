@@ -13,7 +13,7 @@ sys.path.insert(0, str(PLUGIN))
 
 from search.pansou.client import PanSouClient, is_quark_share, normalize_quark_url  # noqa: E402
 from qas import QuarkAutoSaveClient  # noqa: E402
-from util import as_bool  # noqa: E402
+from util import as_bool, torrent_result_labels  # noqa: E402
 
 
 class _PathHelpers:
@@ -83,6 +83,14 @@ class QuarkUrlTests(unittest.TestCase):
         url = normalize_quark_url("https://pan.quark.cn/s/abc123?x=1#frag", "8888")
         self.assertTrue(url.startswith("https://pan.quark.cn/s/abc123"))
         self.assertIn("pwd=8888", url)
+
+
+class TorrentResultLabelsTests(unittest.TestCase):
+    def test_uses_candidate_source_not_hardcoded_pansou(self):
+        self.assertEqual(torrent_result_labels("seedhub"), ["夸克", "网盘", "seedhub"])
+        self.assertEqual(torrent_result_labels("pansou"), ["夸克", "网盘", "pansou"])
+        self.assertEqual(torrent_result_labels(""), ["夸克", "网盘"])
+        self.assertNotIn("PanSou", torrent_result_labels("seedhub"))
 
 
 class PanSouParseTests(unittest.TestCase):

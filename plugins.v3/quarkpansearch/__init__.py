@@ -21,7 +21,7 @@ except ImportError:
 from .search.pansou.client import PanSouClient, is_quark_share, normalize_quark_url
 from .qas import QuarkAutoSaveClient
 from .quark_qr import qr_manager
-from .util import as_bool
+from .util import as_bool, torrent_result_labels
 
 SITE_NAME = "夸克盘搜"
 BLACK_WORDS_DEFAULT = "花絮,预告,trailer,样片,sample,字幕组招聘,枪版,TC,TS"
@@ -653,7 +653,7 @@ class quarkpansearch(_PluginBase):
         if item.get("password"):
             desc_parts.insert(0, f"提取码:{item['password']}")
         description = " | ".join([p for p in desc_parts if p])
-        labels = ["夸克", "网盘", "PanSou"]
+        labels = torrent_result_labels(str(item.get("source") or ""))
         size = 0.0
         seeders = 0
         downloadvolumefactor: Optional[float] = None
