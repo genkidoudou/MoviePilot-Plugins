@@ -14,6 +14,7 @@ from handlers.message import (  # noqa: E402
     QUARK_URL_RE,
     MessageTransferHandler,
     extract_quark_links,
+    should_reply_qas_unconfigured,
 )
 
 
@@ -79,6 +80,23 @@ class MessageTransferHandlerTests(unittest.TestCase):
         self.assertEqual(fake.calls[1].shareurl, "https://pan.quark.cn/s/bbb")
         self.assertEqual(fake.calls[1].password, "zz")
         self.assertTrue(all(r.ok for r in results))
+
+
+class QasUnconfiguredReplyTests(unittest.TestCase):
+    def test_command_always_replies(self):
+        self.assertTrue(should_reply_qas_unconfigured(True, "no links"))
+        self.assertTrue(
+            should_reply_qas_unconfigured(True, "https://pan.quark.cn/s/abc123")
+        )
+
+    def test_message_paths_reply_only_when_quark_links_present(self):
+        self.assertTrue(
+            should_reply_qas_unconfigured(
+                False, "转存这个 https://pan.quark.cn/s/abc123"
+            )
+        )
+        self.assertFalse(should_reply_qas_unconfigured(False, "随便聊聊"))
+        self.assertFalse(should_reply_qas_unconfigured(False, ""))
 
 
 if __name__ == "__main__":

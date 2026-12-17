@@ -961,7 +961,9 @@ class quarkpansearch(_PluginBase):
                 self._reply_direct("插件未启用", event_data)
             return
         if not str(self._qas_url or "").strip():
-            if command:
+            from .handlers.message import should_reply_qas_unconfigured
+
+            if should_reply_qas_unconfigured(command, text or ""):
                 self._reply_direct("未配置 QAS 地址", event_data)
             return
         if getattr(self, "_message_handler", None) is None:

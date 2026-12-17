@@ -20,6 +20,13 @@ def extract_quark_links(text: str) -> list[tuple[str, str]]:
     return found
 
 
+def should_reply_qas_unconfigured(command: bool, text: str) -> bool:
+    """未配置 QAS 时是否回复：命令路径总是回复；消息路径仅在含夸克链接时回复。"""
+    if command:
+        return True
+    return bool(extract_quark_links(text or ""))
+
+
 class MessageTransferHandler:
     """串行转存消息/命令中的夸克链接；条目间隔由 TransferService.interval_guard 负责。"""
 
