@@ -1,73 +1,131 @@
-# Task 1 Report: Pure site-shell helpers + tests
+# Task 1 Report: SearchCandidate + circuit + storage (pure)
 
 **Status:** DONE_WITH_CONCERNS  
-**Branch:** `feat/quarkpansearch-site-shell`  
-**Commit:** `2a9ef6d` feat(quarkpansearch): add host-free site-shell helpers
+**Branch:** `feat/quarkpansearch-1.4.0`  
+**Commit:** `496aea3` feat(quarkpansearch): add SearchCandidate, circuit breaker, plugin store  
+**Worktree:** `E:\workspace\luyanan\MoviePilot-Plugins\.worktrees\quarkpansearch-1.4.0`  
+**Python:** `E:\workspace\luyanan\MoviePilot\.venv\Scripts\python.exe`
 
 ## What shipped
 
-- `plugins.v3/quarkpansearch/site_shell.py` — host-free constants and helpers
-- `tests/v3/quarkpansearch/test_site_shell.py` — unittest coverage of payloads and search participation
+Host-free foundational modules only (no MoviePilot imports):
 
-**Not touched:** `plugins.v3/quarkpansearch/__init__.py` (left dirty), plugin version (not bumped).
+- `SearchCandidate` dataclass
+- `CircuitBreaker` (per-`source_id` in-memory ledger)
+- `PluginStore` (get_data/save_data façade for TTL blacklist + share snapshots)
 
-## Interfaces (as implemented)
+Empty packages: `core/__init__.py`, `search/__init__.py`.
 
-| Symbol | Value / role |
+## Interfaces
+
+| Symbol | Signature / shape |
 |---|---|
-| `SITE_DOMAIN` | `"quarkpansearch.local"` |
-| `SITE_URL` | `"http://quarkpansearch.local/"` |
-| `INDEXER_ID` | `"quarkpansearch"` |
-| `build_indexer_dict(site_name)` | min indexer dict for site catalog |
-| `build_site_row(site_name)` | DB row fields (`public=1`, `is_active=True`) |
-| `normalize_domain(value)` | strip scheme/slash, lower-case |
-| `is_our_site(...)` | match by site id, name, or domain |
-| `should_participate_search(...)` | enabled + keyword + `_site_id`; empty selected ⇒ all; nonempty `site` ⇒ only our site |
+| `SearchCandidate` | `title, link, password="", source="", datetime="", description=""` |
+| `CircuitBreaker.__init__` | `threshold=3, cooldown_seconds=60, clock=None` |
+| `allow / record_success / record_failure` | `(source_id: str)` |
+| `snapshot` | `(source_id) -> {failures, open_until, open}` |
+| `PluginStore` | `get_data, save_data` callables |
+| blacklist | `is_blacklisted(url, now=None)`, `blacklist(url, reason, ttl_seconds=86400, now=None)`, `list_blacklist(limit=20)` |
+| snapshot store | `get_share_snapshot(url, now=None)`, `put_share_snapshot(url, data, ttl_seconds=3600, now=None)` |
+| storage keys | `"share_blacklist"`, `"share_snapshots"` keyed by `normalize_url_key` |
+
+URL key: `scheme + lower(netloc) + rstrip('/') path`; query/fragment dropped (same idea as `normalize_quark_url` without `pwd=`).
+
+Blacklist persist: `{url: {"reason", "until"}}`. Snapshot persist: `{url: {"data", "until"}}`.
 
 ## TDD evidence
 
-Python used (system `python` is a Windows Store stub):
+### RED (tests first, no modules)
 
-`C:\Users\luyan\.local\share\TeleAgent\runtimes\python\python.exe -m unittest tests.v3.quarkpansearch.test_site_shell -v`
-
-### RED (tests first, no `site_shell.py`)
+Command:
 
 ```
-ImportError: Failed to import test module: test_site_shell
-ModuleNotFoundError: No module named 'site_shell'
+& "E:\workspace\luyanan\MoviePilot\.venv\Scripts\python.exe" -m unittest tests.v3.quarkpansearch.test_circuit_storage -v
+```
+
+Result:
+
+```
+ImportError: Failed to import test module: test_circuit_storage
+ModuleNotFoundError: No module named 'core'
 FAILED (errors=1)
 ```
 
-### GREEN (after adding `site_shell.py`)
+Failure mode matches the brief (module not found). Test file is the verbatim brief listing.
+
+### GREEN (after minimal implementation)
+
+Same command, cwd = worktree:
 
 ```
-test_is_our_site_by_domain_name_id ... ok
-test_nonempty_site_only_when_ours ... ok
-test_payloads ... ok
-test_should_not_search_when_disabled_or_empty_keyword ... ok
-test_should_not_search_without_site_id ... ok
-test_should_participate_global_empty_selected_means_all ... ok
-test_should_participate_global_requires_id_in_selected ... ok
-Ran 7 tests in 0.000s
+test_blacklist_ttl ... ok
+test_candidate_fields ... ok
+test_circuit_opens_after_threshold ... ok
+test_circuit_success_resets ... ok
+test_snapshot_ttl ... ok
+
+Ran 5 tests in 0.000s
 OK
 ```
 
 ## Self-review
 
-- Matches plan logic: no `site_id` ⇒ no search; empty `selected_site_ids` ⇒ participate; empty `{}` site uses global selected-id path; nonempty site uses `is_our_site`.
-- Domain match via `normalize_domain` so `http://quarkpansearch.local/` equals `quarkpansearch.local`.
-- `is_our_site` by numeric `id` can return True even if name/domain differ — intended by tests (`{"id": 9}`).
-- Tests do not import `normalize_domain` (plan test file also omitted it); behavior is covered indirectly.
-- Commit contains only the two Task 1 files (2 files, 249 insertions).
+- Production files import only stdlib (`dataclasses`, `time`, `urllib.parse`, `typing`). No host, no `requests`.
+- Circuit: `allow` is false while `now < open_until`; failure increments and opens at `failures >= threshold`; success zeros failures and `open_until`.
+- After cooldown, `allow` becomes true without resetting `failures` (next failure immediately re-opens). Matches brief; no half-open probe test.
+- `get_share_snapshot` accepts `now=` because the brief test calls it; the interface table omitted `now`.
+- `list_blacklist` / `CircuitBreaker.snapshot` implemented per interface but not covered by the five tests.
+- Commit includes only the six files from the brief `git add` list (not `.superpowers/sdd/*`).
 
 ## Concerns
 
-1. **Brief encoding:** `.superpowers/sdd/task-1-brief.md` shows mojibake (`澶稿厠鐩樻悳`, `涓変綋`). Restored UTF-8 **夸克盘搜** / **三体** per Global Constraints (`display name: 夸克盘搜`) and Prefer UTF-8 source. Behavior is independent of the display-name string as long as tests and helpers share the same `site_name`.
-2. **Python on PATH:** `python` in this environment is not a real interpreter; tests were run with TeleAgent’s runtime Python.
+1. **Untested API:** `list_blacklist`, `snapshot()`, URL normalization of query/`pwd`, empty URL.
+2. **Half-open:** cooldown expiry does not reset failure count; one more failure re-opens immediately.
+3. **`get_share_snapshot(now=)`** is extra vs the written interface list, required by tests.
+4. **Expired entries** stay in persisted dicts until overwritten; `is_blacklisted` / `get_share_snapshot` treat them as inactive; `list_blacklist` skips expired via `time.time()`.
 
 ## Files committed
 
 ```
-plugins.v3/quarkpansearch/site_shell.py
-tests/v3/quarkpansearch/test_site_shell.py
+plugins.v3/quarkpansearch/core/__init__.py
+plugins.v3/quarkpansearch/core/circuit.py
+plugins.v3/quarkpansearch/core/storage.py
+plugins.v3/quarkpansearch/search/__init__.py
+plugins.v3/quarkpansearch/search/types.py
+tests/v3/quarkpansearch/test_circuit_storage.py
 ```
+
+## Follow-up fix (Important self-review)
+
+**Status:** DONE  
+**Fix:** `CircuitBreaker.allow()` now resets `failures` and `open_until` when cooldown expires (`open_until > 0` and `now >= open_until`), so a single post-cooldown failure does not immediately re-open.
+
+**Tests added:**
+
+- `test_list_blacklist_active_only` — expired entries omitted; only live rows returned
+- `test_circuit_snapshot` — `{failures, open_until, open}` before/after open
+- `test_circuit_half_open_resets_failures` — cooldown expiry zeros failures; next failure stays closed until threshold
+
+Command:
+
+```
+& "E:\workspace\luyanan\MoviePilot\.venv\Scripts\python.exe" -m unittest tests.v3.quarkpansearch.test_circuit_storage -v
+```
+
+Result:
+
+```
+test_blacklist_ttl ... ok
+test_candidate_fields ... ok
+test_circuit_half_open_resets_failures ... ok
+test_circuit_opens_after_threshold ... ok
+test_circuit_snapshot ... ok
+test_circuit_success_resets ... ok
+test_list_blacklist_active_only ... ok
+test_snapshot_ttl ... ok
+
+Ran 8 tests in 0.000s
+OK
+```
+
+Remaining unaddressed concerns: URL normalization of query/`pwd` / empty URL still untested; `get_share_snapshot(now=)` still extra vs interface table; expired persist until overwrite.

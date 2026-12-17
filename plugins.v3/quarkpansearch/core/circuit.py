@@ -26,7 +26,13 @@ class CircuitBreaker:
     def allow(self, source_id: str) -> bool:
         now = float(self._clock())
         st = self._state(source_id)
-        return now >= float(st.get("open_until") or 0.0)
+        open_until = float(st.get("open_until") or 0.0)
+        if now < open_until:
+            return False
+        if open_until > 0:
+            st["failures"] = 0
+            st["open_until"] = 0.0
+        return True
 
     def record_success(self, source_id: str) -> None:
         st = self._state(source_id)
