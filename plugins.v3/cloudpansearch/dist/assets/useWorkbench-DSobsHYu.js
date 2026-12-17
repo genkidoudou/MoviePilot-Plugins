@@ -1,4 +1,4 @@
-import { n as __mf_5, f as __mf_22, _ as __mf_19, a as __mf_13, c as __mf_16, h as __mf_24, o as __mf_1, i as __mf_15, p as __mf_21, e as _export_sfc, q as __mf_10, r as __mf_7, s as __mf_9, t as __mf_20, m as __mf_8, b as __mf_14, j as __mf_11, k as __mf_12, v as __mf_23, w as __mf_2, x as __mf_4, y as usePluginApi, z as __mf_18, A as formatTestSummary } from './SettingsForm-Dt1G8JJn.js';
+import { n as __mf_5, f as __mf_22, _ as __mf_19, a as __mf_13, c as __mf_16, h as __mf_24, o as __mf_1, i as __mf_15, p as __mf_21, e as _export_sfc, q as __mf_10, r as __mf_7, s as __mf_9, t as __mf_20, m as __mf_8, b as __mf_14, j as __mf_11, k as __mf_12, v as __mf_23, w as __mf_2, x as __mf_4, y as usePluginApi, z as __mf_18, A as formatTestSummary } from './SettingsForm-dHnLPFK1.js';
 
 const _hoisted_1$3 = { class: "transfer-form" };
 
@@ -749,7 +749,7 @@ return (_ctx, _cache) => {
               disabled: !keyword.value.trim(),
               onClick: submit
             }, {
-              default: __mf_24(() => [...(_cache[3] || (_cache[3] = [
+              default: __mf_24(() => [...(_cache[5] || (_cache[5] = [
                 __mf_15(" 搜索 ", -1)
               ]))]),
               _: 1
@@ -823,6 +823,37 @@ return (_ctx, _cache) => {
                   ]),
                   __mf_16(_component_v_card_item, { class: "pb-1" }, {
                     append: __mf_24(() => [
+                      (row.shareurl)
+                        ? (__mf_19(), __mf_11(_component_v_btn, {
+                            key: 0,
+                            icon: "",
+                            size: "small",
+                            variant: "text",
+                            href: row.shareurl,
+                            target: "_blank",
+                            rel: "noopener noreferrer",
+                            onClick: _cache[3] || (_cache[3] = __mf_2(() => {}, ["stop"]))
+                          }, {
+                            default: __mf_24(() => [
+                              __mf_16(_component_v_icon, { size: "20" }, {
+                                default: __mf_24(() => [...(_cache[6] || (_cache[6] = [
+                                  __mf_15("mdi-open-in-new", -1)
+                                ]))]),
+                                _: 1
+                              }),
+                              __mf_16(_component_v_tooltip, {
+                                activator: "parent",
+                                location: "top"
+                              }, {
+                                default: __mf_24(() => [...(_cache[7] || (_cache[7] = [
+                                  __mf_15("打开分享", -1)
+                                ]))]),
+                                _: 1
+                              })
+                            ]),
+                            _: 1
+                          }, 8, ["href"]))
+                        : __mf_12("", true),
                       __mf_16(_component_v_btn, {
                         icon: "",
                         size: "small",
@@ -834,7 +865,7 @@ return (_ctx, _cache) => {
                       }, {
                         default: __mf_24(() => [
                           __mf_16(_component_v_icon, { size: "20" }, {
-                            default: __mf_24(() => [...(_cache[4] || (_cache[4] = [
+                            default: __mf_24(() => [...(_cache[8] || (_cache[8] = [
                               __mf_15("mdi-cloud-download-outline", -1)
                             ]))]),
                             _: 1
@@ -843,7 +874,7 @@ return (_ctx, _cache) => {
                             activator: "parent",
                             location: "top"
                           }, {
-                            default: __mf_24(() => [...(_cache[5] || (_cache[5] = [
+                            default: __mf_24(() => [...(_cache[9] || (_cache[9] = [
                               __mf_15("转存", -1)
                             ]))]),
                             _: 1
@@ -935,6 +966,22 @@ return (_ctx, _cache) => {
                   }, 1024),
                   __mf_16(_component_v_card_actions, { class: "pt-0 px-4 pb-3" }, {
                     default: __mf_24(() => [
+                      (row.shareurl)
+                        ? (__mf_19(), __mf_11(_component_v_btn, {
+                            key: 0,
+                            size: "small",
+                            variant: "text",
+                            href: row.shareurl,
+                            target: "_blank",
+                            rel: "noopener noreferrer",
+                            onClick: _cache[4] || (_cache[4] = __mf_2(() => {}, ["stop"]))
+                          }, {
+                            default: __mf_24(() => [...(_cache[10] || (_cache[10] = [
+                              __mf_15(" 打开 ", -1)
+                            ]))]),
+                            _: 1
+                          }, 8, ["href"]))
+                        : __mf_12("", true),
                       __mf_16(_component_v_spacer),
                       __mf_16(_component_v_btn, {
                         size: "small",
@@ -944,7 +991,7 @@ return (_ctx, _cache) => {
                         loading: isTransferring(row),
                         onClick: __mf_2($event => (_ctx.$emit('transfer', row)), ["stop"])
                       }, {
-                        default: __mf_24(() => [...(_cache[6] || (_cache[6] = [
+                        default: __mf_24(() => [...(_cache[11] || (_cache[11] = [
                           __mf_15(" 转存 ", -1)
                         ]))]),
                         _: 1
@@ -964,13 +1011,13 @@ return (_ctx, _cache) => {
                 class: "mb-2",
                 style: {"opacity":"0.35"}
               }, {
-                default: __mf_24(() => [...(_cache[7] || (_cache[7] = [
+                default: __mf_24(() => [...(_cache[12] || (_cache[12] = [
                   __mf_15("mdi-magnify-close", -1)
                 ]))]),
                 _: 1
               }),
-              _cache[8] || (_cache[8] = __mf_14("div", { class: "text-body-2 text-medium-emphasis" }, "没有找到可转存的夸克分享", -1)),
-              _cache[9] || (_cache[9] = __mf_14("div", { class: "text-caption text-medium-emphasis mt-1" }, "换个关键词，或检查搜索源是否启用", -1))
+              _cache[13] || (_cache[13] = __mf_14("div", { class: "text-body-2 text-medium-emphasis" }, "没有找到可转存的夸克分享", -1)),
+              _cache[14] || (_cache[14] = __mf_14("div", { class: "text-caption text-medium-emphasis mt-1" }, "换个关键词，或检查搜索源是否启用", -1))
             ]))
           : __mf_12("", true)
   ]))
@@ -978,7 +1025,7 @@ return (_ctx, _cache) => {
 }
 
 };
-const SearchPanel = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-7a445440"]]);
+const SearchPanel = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-3be2609f"]]);
 
 /**
  * Shared workbench state for Page / AppPage.

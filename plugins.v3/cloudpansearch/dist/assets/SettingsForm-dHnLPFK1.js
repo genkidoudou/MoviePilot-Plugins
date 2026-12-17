@@ -261,7 +261,7 @@ const CONFIG_SECTIONS = [
   },
 ];
 
-const PLUGIN_UI_VERSION = '1.5.15';
+const PLUGIN_UI_VERSION = '1.5.16';
 
 /**
  * Thin helpers around host-injected `api` + `pluginId`.

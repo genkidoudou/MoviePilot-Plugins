@@ -62,7 +62,7 @@ class CloudPanSearch(_PluginBase):
     plugin_name = "云盘搜"
     plugin_desc = "多源搜网盘分享并转存（当前夸克 + PanSou/SeedHub）；扫码 Cookie 同步 QAS；转存后可云解压与 SmartStrm"
     plugin_icon = "Cloud.png"
-    plugin_version = "1.5.15"
+    plugin_version = "1.5.16"
     plugin_author = "luyanan"
     author_url = "https://github.com/luyanan"
     plugin_config_prefix = "cloudpansearch_"
@@ -734,8 +734,27 @@ class CloudPanSearch(_PluginBase):
         return True, ""
 
     def _build_savepath_for_request(self, req: Any = None) -> str:
+        """工作台/粘贴/消息转存：按标题启发式补分类，避免一律落到「未分类」。"""
         title = str(getattr(req, "title", "") or "").strip() if req is not None else ""
-        return self._build_savepath(resource_name=title)
+        preset_category = ""
+        preset_name = ""
+        if req is not None:
+            preset_category = str(getattr(req, "category", "") or "").strip()
+            preset_name = str(getattr(req, "resource_name", "") or "").strip()
+        if preset_category and (preset_name or title):
+            return self._build_savepath(
+                category=preset_category,
+                resource_name=preset_name or title,
+            )
+        category, resource_name = self._resolve_transfer_meta(
+            media=None,
+            torrent=None,
+            fallback_title=title,
+        )
+        return self._build_savepath(
+            category=category,
+            resource_name=resource_name or title,
+        )
 
     def _tracked_transfer(self, req: Any):
         """走 TransferService，成功与失败都写入转存历史。"""
@@ -1782,22 +1801,51 @@ class CloudPanSearch(_PluginBase):
         password: str = "",
     ) -> Dict[str, Any]:
         """Vue：粘贴/手动转存。"""
-        from .handlers.message import run_paste_transfer
+        from .handlers.download import TransferRequest
+        from .search.pansou.client import is_quark_share, normalize_quark_url
+
+        display_title = (title or resource_name or "手动转存").strip() or "手动转存"
+        cat = str(category or "").strip()
+        name = str(resource_name or "").strip()
+        if not cat:
+            cat, name = self._resolve_transfer_meta(
+                media=None,
+                torrent=None,
+                fallback_title=display_title,
+            )
+        savepath = self._build_savepath(
+            category=cat,
+            resource_name=name or display_title,
+        )
 
         class _Tracked:
             def transfer(_self, req):
+                if not str(getattr(req, "savepath", "") or "").strip():
+                    try:
+                        req.savepath = savepath
+                    except Exception:
+                        pass
                 return self._tracked_transfer(req)
 
-        result = run_paste_transfer(
-            _Tracked(),
-            shareurl,
-            password=password,
-            title=title or resource_name or "手动转存",
+        link = normalize_quark_url(shareurl, password)
+        if not is_quark_share(link):
+            return {"success": False, "message": "无效的夸克分享链接", "data": {"ok": False}}
+
+        result = _Tracked().transfer(
+            TransferRequest(
+                shareurl=(shareurl or "").strip() or link,
+                password=password or "",
+                title=display_title,
+                savepath=savepath,
+            )
         )
         return {
             "success": bool(result.ok),
             "message": result.message or "",
-            "data": {"ok": bool(result.ok)},
+            "data": {
+                "ok": bool(result.ok),
+                "savepath": str(getattr(result, "savepath", "") or savepath),
+            },
         }
 
     def api_vue_test(self) -> Dict[str, Any]:

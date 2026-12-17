@@ -1,5 +1,5 @@
-import { _ as __mf_19, a as __mf_13, b as __mf_14, c as __mf_16, d as __mf_0 } from './SettingsForm-Dt1G8JJn.js';
-import _sfc_main$1 from './Config-DlXDNcfK.js';
+import { _ as __mf_19, a as __mf_13, b as __mf_14, c as __mf_16, d as __mf_0 } from './SettingsForm-dHnLPFK1.js';
+import _sfc_main$1 from './Config-BLURPtPZ.js';
 
 true&&(function polyfill() {
   const relList = document.createElement("link").relList;

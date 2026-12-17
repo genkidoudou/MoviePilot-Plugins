@@ -1,4 +1,4 @@
-import { _ as __mf_19, j as __mf_11, S as SettingsForm } from './SettingsForm-Dt1G8JJn.js';
+import { _ as __mf_19, j as __mf_11, S as SettingsForm } from './SettingsForm-dHnLPFK1.js';
 
 const _sfc_main = {
   __name: 'Config',
