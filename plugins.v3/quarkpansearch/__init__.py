@@ -104,6 +104,11 @@ class quarkpansearch(_PluginBase):
     _search_timeout = 20
     _pansou_refresh = False
     _site_id = None  # Optional[int]: 站点库整型 id
+    _search_handler = None
+    _search_registry = None
+    _circuit = None
+    _plugin_store = None
+    _search_config = None
     _last_submit_at = 0.0
     _lock = threading.Lock()
 
@@ -203,6 +208,7 @@ class quarkpansearch(_PluginBase):
             self._ensure_site_shell()
         else:
             self._teardown_site_shell()
+        self._ensure_search_stack(config)
 
     def get_state(self) -> bool:
         """插件是否启用。"""
@@ -477,6 +483,57 @@ class quarkpansearch(_PluginBase):
         except Exception as exc:
             logger.warning(f"【{self.plugin_name}】删除站点壳失败: {exc}")
 
+    def _ensure_search_stack(self, config: Optional[dict] = None) -> None:
+        """构建多源检索栈：registry + circuit + store + SearchHandler。"""
+        from .core.circuit import CircuitBreaker
+        from .core.config import parse_search_config
+        from .core.storage import PluginStore
+        from .handlers.search import SearchHandler
+        from .search.pansou.provider import PanSouSource
+        from .search.registry import SearchRegistry
+        from .search.seedhub.provider import SeedHubSource
+
+        cfg = parse_search_config(config)
+        cfg.search_timeout = int(self._search_timeout)
+        cfg.pansou_url = str(self._pansou_url or "").rstrip("/")
+        cfg.pansou_token = str(self._pansou_token or "")
+        cfg.pansou_refresh = bool(self._pansou_refresh)
+        self._search_config = cfg
+        self._circuit = CircuitBreaker(
+            threshold=cfg.circuit_threshold,
+            cooldown_seconds=cfg.circuit_cooldown,
+        )
+        self._plugin_store = PluginStore(self.get_data, self.save_data)
+        registry = SearchRegistry()
+        registry.register(
+            PanSouSource(
+                cfg.pansou_url,
+                token=cfg.pansou_token,
+                timeout=cfg.search_timeout,
+                retries=cfg.search_retries,
+                refresh=cfg.pansou_refresh,
+            )
+        )
+        registry.register(
+            SeedHubSource(
+                base_url=cfg.seedhub_base_url,
+                timeout=cfg.search_timeout,
+                movie_limit=cfg.seedhub_movie_limit,
+                link_limit=cfg.seedhub_link_limit,
+            )
+        )
+        self._search_registry = registry
+        self._search_handler = SearchHandler(
+            registry=registry,
+            circuit=self._circuit,
+            store=self._plugin_store,
+            config=lambda: self._search_config,
+            site_id_provider=lambda: self._site_id,
+            torrent_builder=self._to_torrent_info,
+            enabled_provider=self.get_state,
+            site_name=SITE_NAME,
+        )
+
     # ------------------------------------------------------------------ search
 
     def search_torrents(
@@ -491,19 +548,7 @@ class quarkpansearch(_PluginBase):
 
         宿主在聚合搜索时会以空 site 调用；普通站点搜索不会走这里。
         """
-        from .site_shell import should_participate_search
-
-        selected_ids = self._read_indexer_site_ids()
-        if not should_participate_search(
-            enabled=self.get_state(),
-            keyword=keyword or "",
-            site=site if isinstance(site, dict) else None,
-            site_id=self._site_id,
-            selected_site_ids=selected_ids,
-            site_name=SITE_NAME,
-        ):
-            return []
-        # 分页：PanSou 无真实分页，仅第一页返回
+        # 分页：网盘源无真实分页，仅第一页返回
         try:
             page_no = int(page or 0)
         except (TypeError, ValueError):
@@ -511,45 +556,24 @@ class quarkpansearch(_PluginBase):
         if page_no > 0:
             return []
 
-        client = PanSouClient(
-            self._pansou_url,
-            token=self._pansou_token,
-            timeout=self._search_timeout,
+        if getattr(self, "_search_handler", None) is None:
+            self._ensure_search_stack()
+        selected_ids = self._read_indexer_site_ids()
+        torrents = self._search_handler.search(
+            keyword or "",
+            site=site if isinstance(site, dict) else None,
+            mediainfo=mtype,
+            selected_site_ids=selected_ids,
         )
-        try:
-            raw = client.search(keyword, refresh=self._pansou_refresh)
-            if not raw and getattr(client, "last_error", ""):
-                logger.warning(
-                    f"【{self.plugin_name}】PanSou 无结果 keyword={keyword!r} "
-                    f"err={client.last_error}"
-                )
-        except Exception as exc:
-            logger.error(f"【{self.plugin_name}】PanSou 搜索异常: {exc}")
-            return []
-
-        black = self._split_words(self._black_words)
-        torrents: List[TorrentInfo] = []
-        for item in raw:
-            title = str(item.get("title") or "")
-            link = str(item.get("link") or "")
-            if not link:
-                continue
-            lowered = title.lower()
-            if any(w.lower() in lowered for w in black):
-                continue
-
-            torrent = self._build_torrent_info(item=item, title=title, link=link, mtype=mtype)
-            if torrent is None:
-                continue
-            torrents.append(torrent)
-            if len(torrents) >= self._max_results:
-                break
-
+        out: List[TorrentInfo] = [t for t in (torrents or []) if t is not None]
+        limit = int(self._max_results or 50)
+        if len(out) > limit:
+            out = out[:limit]
         logger.info(
-            f"【{self.plugin_name}】搜索完成 keyword={keyword!r} 返回 {len(torrents)} 条"
+            f"【{self.plugin_name}】搜索完成 keyword={keyword!r} 返回 {len(out)} 条"
             f"（订阅增强={'开' if self._subscribe_boost else '关'}）"
         )
-        return torrents
+        return out
 
     @staticmethod
     def _normalize_pubdate(raw: Any) -> str:
@@ -586,6 +610,26 @@ class quarkpansearch(_PluginBase):
         if parsed is None or parsed.year < 2000 or parsed.year > now.year + 1:
             return now.strftime('%Y-%m-%d %H:%M:%S')
         return parsed.strftime('%Y-%m-%d %H:%M:%S')
+
+    def _to_torrent_info(self, candidate: Any, mediainfo: Any = None) -> Optional[TorrentInfo]:
+        """SearchCandidate → TorrentInfo；保留站点 id 盖章与标题黑词过滤。"""
+        title = str(getattr(candidate, "title", "") or "")
+        link = str(getattr(candidate, "link", "") or "")
+        if not link:
+            return None
+        black = self._split_words(self._black_words)
+        lowered = title.lower()
+        if any(w.lower() in lowered for w in black):
+            return None
+        item = {
+            "title": title,
+            "link": link,
+            "password": getattr(candidate, "password", "") or "",
+            "source": getattr(candidate, "source", "") or "",
+            "datetime": getattr(candidate, "datetime", "") or "",
+            "description": getattr(candidate, "description", "") or "",
+        }
+        return self._build_torrent_info(item=item, title=title, link=link, mtype=mediainfo)
 
     def _build_torrent_info(
         self,
