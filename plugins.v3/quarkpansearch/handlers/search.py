@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import logging
 from typing import Any, Callable
 
 from core.circuit import CircuitBreaker
@@ -11,6 +12,8 @@ from drive.quark.blacklist import is_share_blacklisted
 from search.registry import SearchRegistry
 from search.types import SearchCandidate
 from site_shell import should_participate_search
+
+logger = logging.getLogger(__name__)
 
 ConfigLike = SearchSourceConfig | Callable[[], SearchSourceConfig]
 SiteIdProvider = Callable[[], int | None]
@@ -94,6 +97,7 @@ class SearchHandler:
                 keyword, config=cfg, circuit=self._circuit
             ) or []
         except Exception:
+            logger.exception("quarkpansearch search failed")
             return []
 
         kept: list[SearchCandidate] = []

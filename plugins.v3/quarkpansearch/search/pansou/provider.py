@@ -38,7 +38,7 @@ class PanSouSource:
                 title=str(row.get("title") or ""),
                 link=str(row.get("link") or ""),
                 password=str(row.get("password") or ""),
-                source=str(row.get("source") or ""),
+                source=str(row.get("source") or "pansou"),
                 datetime=str(row.get("datetime") or ""),
                 description=str(row.get("description") or ""),
             )

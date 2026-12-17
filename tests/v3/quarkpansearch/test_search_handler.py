@@ -119,6 +119,17 @@ class SearchHandlerTests(unittest.TestCase):
         self.assertEqual(out, [])
         self.assertEqual(registry.calls, [])
 
+    def test_unexpected_exception_is_logged_and_returns_empty(self):
+        class BoomRegistry:
+            def run(self, keyword: str, *, config, circuit):
+                raise RuntimeError("boom")
+
+        handler = _handler(BoomRegistry())  # type: ignore[arg-type]
+        with self.assertLogs("handlers.search", level="ERROR") as cm:
+            out = handler.search("三体", site={}, mediainfo=None, selected_site_ids=[])
+        self.assertEqual(out, [])
+        self.assertTrue(any("quarkpansearch search failed" in line for line in cm.output))
+
 
 if __name__ == "__main__":
     unittest.main()

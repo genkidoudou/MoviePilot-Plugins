@@ -46,3 +46,13 @@ Python: `E:\workspace\luyanan\MoviePilot\.venv\Scripts\python.exe`
 - Labels are `["夸克", "网盘"]` plus `item["source"]` from `candidate.source` (`pansou` / `seedhub` / empty omitted).
 - Helper `torrent_result_labels` in `util.py`; covered by `TorrentResultLabelsTests`.
 - Re-run: `python -m unittest discover -s tests/v3/quarkpansearch -v` → **79 OK**.
+
+## Follow-up (Important): pansou source id + search error logging
+
+**Commit:** `fix(quarkpansearch): pansou source id and search error logging`
+
+- `PanSouClient` default `source` is `"pansou"` (lowercase id), not `"PanSou"`.
+- `PanSouSource` mapping uses the same default when the client row has no source.
+- `SearchHandler.search` logs `logger.exception("quarkpansearch search failed")` on unexpected errors, then still returns `[]`.
+- Tests: default source assertion; exception path uses `assertLogs`.
+- Re-run: `python -m unittest discover -s tests/v3/quarkpansearch -v` → **81 OK**.

@@ -60,6 +60,30 @@ class PanSouSourceTests(unittest.TestCase):
         self.assertEqual(cand.title, "测试影片")
         self.assertEqual(cand.source, "tg:demo")
 
+    def test_default_source_is_lowercase_pansou(self):
+        payload = {
+            "code": 0,
+            "data": {
+                "merged_by_type": {
+                    "quark": [
+                        {
+                            "url": "https://pan.quark.cn/s/nosource",
+                            "note": "无来源",
+                        }
+                    ]
+                }
+            },
+        }
+        ok_resp = MagicMock()
+        ok_resp.status_code = 200
+        ok_resp.json.return_value = payload
+        source = PanSouSource("http://pansou.test")
+        with patch("search.pansou.client.requests.request") as req:
+            req.return_value = ok_resp
+            results = source.search("keyword")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].source, "pansou")
+
 
 if __name__ == "__main__":
     unittest.main()

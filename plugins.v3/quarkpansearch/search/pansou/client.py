@@ -109,7 +109,7 @@ class PanSouClient:
                     "title": title,
                     "link": share,
                     "password": str(item.get("password") or "").strip(),
-                    "source": str(item.get("source") or "PanSou"),
+                    "source": str(item.get("source") or "pansou"),
                     "datetime": str(item.get("datetime") or ""),
                     "description": str(item.get("content") or item.get("note") or ""),
                 }
