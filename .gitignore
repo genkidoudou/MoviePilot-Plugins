@@ -9,6 +9,9 @@ venv/
 *.log
 .DS_Store
 dist/
+# Vue federation runtime assets must ship with the plugin package.
+!plugins.v3/*/dist/
+!plugins.v3/*/dist/**
 node_modules/
 .pytest_cache/
 .coverage

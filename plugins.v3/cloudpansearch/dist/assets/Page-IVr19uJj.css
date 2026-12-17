@@ -1,0 +1,45 @@
+
+.page-root[data-v-490c33ae] {
+  padding: 4px 4px 12px;
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+}
+.page-toolbar[data-v-490c33ae] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.page-tab-select[data-v-490c33ae] {
+  min-width: 140px;
+  max-width: 200px;
+}
+.page-status[data-v-490c33ae] {
+  margin-bottom: 14px;
+}
+.workbench[data-v-490c33ae] {
+  margin-bottom: 8px;
+}
+.workbench__toggle[data-v-490c33ae] {
+  margin-bottom: 14px;
+}
+.workbench__body[data-v-490c33ae] {
+  min-height: 52px;
+}
+.history-pane__filters[data-v-490c33ae] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.snack-pre[data-v-490c33ae] {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
