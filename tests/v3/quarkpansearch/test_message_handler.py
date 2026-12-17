@@ -14,6 +14,7 @@ from handlers.message import (  # noqa: E402
     QUARK_URL_RE,
     MessageTransferHandler,
     extract_quark_links,
+    run_paste_transfer,
     should_reply_qas_unconfigured,
 )
 
@@ -97,6 +98,30 @@ class QasUnconfiguredReplyTests(unittest.TestCase):
         )
         self.assertFalse(should_reply_qas_unconfigured(False, "随便聊聊"))
         self.assertFalse(should_reply_qas_unconfigured(False, ""))
+
+
+class PasteTransferTests(unittest.TestCase):
+    def test_invalid_url_does_not_call_transfer(self):
+        fake = FakeTransfer()
+        result = run_paste_transfer(fake, "https://pan.baidu.com/s/nope")
+        self.assertFalse(result.ok)
+        self.assertIn("无效", result.message)
+        self.assertEqual(fake.calls, [])
+
+    def test_valid_url_passes_password_to_transfer(self):
+        fake = FakeTransfer()
+        result = run_paste_transfer(
+            fake,
+            "https://pan.quark.cn/s/abc123",
+            password="8888",
+            title="粘贴转存",
+        )
+        self.assertTrue(result.ok)
+        self.assertEqual(len(fake.calls), 1)
+        req = fake.calls[0]
+        self.assertEqual(req.shareurl, "https://pan.quark.cn/s/abc123")
+        self.assertEqual(req.password, "8888")
+        self.assertEqual(req.title, "粘贴转存")
 
 
 if __name__ == "__main__":

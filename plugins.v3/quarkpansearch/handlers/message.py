@@ -27,6 +27,27 @@ def should_reply_qas_unconfigured(command: bool, text: str) -> bool:
     return bool(extract_quark_links(text or ""))
 
 
+def run_paste_transfer(
+    transfer: Any,
+    shareurl: str,
+    password: str = "",
+    title: str = "粘贴转存",
+) -> TransferResult:
+    """数据页粘贴转存：校验夸克链接后交给 TransferService。"""
+    from search.pansou.client import is_quark_share, normalize_quark_url
+
+    link = normalize_quark_url(shareurl, password)
+    if not is_quark_share(link):
+        return TransferResult(ok=False, message="无效的夸克分享链接")
+    return transfer.transfer(
+        TransferRequest(
+            shareurl=(shareurl or "").strip() or link,
+            password=password or "",
+            title=(title or "").strip() or "粘贴转存",
+        )
+    )
+
+
 class MessageTransferHandler:
     """串行转存消息/命令中的夸克链接；条目间隔由 TransferService.interval_guard 负责。"""
 

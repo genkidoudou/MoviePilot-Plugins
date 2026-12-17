@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
 sys.path.insert(0, str(PLUGIN))
 
-from core.circuit import CircuitBreaker  # noqa: E402
+from core.circuit import CircuitBreaker, describe_source_status  # noqa: E402
 from core.storage import PluginStore  # noqa: E402
 from search.types import SearchCandidate  # noqa: E402
 
@@ -94,6 +94,23 @@ class CircuitStorageTests(unittest.TestCase):
         br.record_failure("pansou")
         self.assertTrue(br.allow("pansou"))
         self.assertEqual(br.snapshot("pansou")["failures"], 1)
+
+    def test_describe_source_status_allow_and_cooling(self):
+        t = {"now": 1000.0}
+        br = CircuitBreaker(threshold=1, cooldown_seconds=30, clock=lambda: t["now"])
+        br.record_failure("seedhub")
+        rows = describe_source_status(
+            ["pansou", "seedhub"],
+            enabled_sources=["pansou"],
+            circuit=br,
+        )
+        by_id = {r["id"]: r for r in rows}
+        self.assertTrue(by_id["pansou"]["enabled"])
+        self.assertTrue(by_id["pansou"]["allow"])
+        self.assertFalse(by_id["pansou"]["cooling"])
+        self.assertFalse(by_id["seedhub"]["enabled"])
+        self.assertFalse(by_id["seedhub"]["allow"])
+        self.assertTrue(by_id["seedhub"]["cooling"])
 
 
 if __name__ == "__main__":

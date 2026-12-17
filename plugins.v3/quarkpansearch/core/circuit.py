@@ -55,3 +55,31 @@ class CircuitBreaker:
             "open_until": open_until,
             "open": now < open_until,
         }
+
+
+def describe_source_status(
+    source_ids: list[str],
+    enabled_sources: list[str] | None,
+    circuit: CircuitBreaker | None,
+) -> list[dict]:
+    """数据页用：源 id + 启用 + 允许/冷却。"""
+    enabled = set(enabled_sources or [])
+    rows: list[dict] = []
+    for sid in source_ids:
+        snap = (
+            circuit.snapshot(sid)
+            if circuit is not None
+            else {"open": False, "failures": 0, "open_until": 0.0}
+        )
+        open_ = bool(snap.get("open"))
+        rows.append(
+            {
+                "id": sid,
+                "enabled": sid in enabled,
+                "allow": not open_,
+                "cooling": open_,
+                "failures": int(snap.get("failures") or 0),
+                "open_until": float(snap.get("open_until") or 0.0),
+            }
+        )
+    return rows

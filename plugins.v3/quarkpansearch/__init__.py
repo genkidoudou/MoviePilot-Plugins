@@ -323,6 +323,13 @@ class quarkpansearch(_PluginBase):
                 "summary": "查看数据页：按历史分享链重新转存",
             },
             {
+                "path": "/page_paste_transfer",
+                "endpoint": self.api_page_paste_transfer,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "查看数据页：粘贴分享链接转存",
+            },
+            {
                 "path": "/clear_history",
                 "endpoint": self.api_clear_history,
                 "methods": ["GET"],
@@ -1248,6 +1255,31 @@ class quarkpansearch(_PluginBase):
         )
         return {"success": ok, "message": message or "", "data": {"ok": ok}}
 
+    def api_page_paste_transfer(
+        self,
+        shareurl: str = "",
+        password: str = "",
+        title: str = "",
+    ) -> Dict[str, Any]:
+        """查看数据页：粘贴分享链接 + 提取码转存。"""
+        from .handlers.message import run_paste_transfer
+
+        class _Tracked:
+            def transfer(_self, req):
+                return self._tracked_transfer(req)
+
+        result = run_paste_transfer(
+            _Tracked(),
+            shareurl,
+            password=password,
+            title=title or "粘贴转存",
+        )
+        return {
+            "success": bool(result.ok),
+            "message": result.message or "",
+            "data": {"ok": bool(result.ok)},
+        }
+
     def api_clear_history(self) -> Dict[str, Any]:
         """清空转存历史。"""
         try:
@@ -1628,55 +1660,7 @@ class quarkpansearch(_PluginBase):
                             },
                         ],
                     },
-                    {
-                        "component": "VRow",
-                        "content": [
-                            {
-                                "component": "VCol",
-                                "props": {"cols": 12, "md": 6},
-                                "content": [
-                                    {
-                                        "component": "VTextField",
-                                        "props": {
-                                            "model": "pansou_url",
-                                            "label": "PanSou 地址",
-                                            "placeholder": "http://pansou:8085",
-                                            "hint": "容器内可用服务名；宿主机请填局域网 IP",
-                                        },
-                                    }
-                                ],
-                            },
-                            {
-                                "component": "VCol",
-                                "props": {"cols": 12, "md": 6},
-                                "content": [
-                                    {
-                                        "component": "VTextField",
-                                        "props": {
-                                            "model": "pansou_token",
-                                            "label": "PanSou Token(可选)",
-                                            "hint": "AUTH_ENABLED 时填写 JWT",
-                                            "type": "password",
-                                        },
-                                    }
-                                ],
-                            },
-                            {
-                                "component": "VCol",
-                                "props": {"cols": 12, "md": 4},
-                                "content": [
-                                    {
-                                        "component": "VSwitch",
-                                        "props": {
-                                            "model": "pansou_refresh",
-                                            "label": "搜索强制刷新",
-                                            "hint": "跳过 PanSou 缓存",
-                                        },
-                                    }
-                                ],
-                            },
-                        ],
-                    },
+                    *self._search_source_form_rows(),
                     {
                         "component": "VRow",
                         "content": [
@@ -2027,7 +2011,7 @@ class quarkpansearch(_PluginBase):
                             },
                             {
                                 "component": "VCol",
-                                "props": {"cols": 12, "md": 3},
+                                "props": {"cols": 12, "md": 6},
                                 "content": [
                                     {
                                         "component": "VSwitch",
@@ -2035,20 +2019,6 @@ class quarkpansearch(_PluginBase):
                                             "model": "path_with_meta",
                                             "label": "目录含分类与片名",
                                             "hint": "例：/MoviePilot/电视剧/斗破苍穹",
-                                        },
-                                    }
-                                ],
-                            },
-                            {
-                                "component": "VCol",
-                                "props": {"cols": 12, "md": 3},
-                                "content": [
-                                    {
-                                        "component": "VTextField",
-                                        "props": {
-                                            "model": "search_timeout",
-                                            "label": "搜索超时(秒)",
-                                            "type": "number",
                                         },
                                     }
                                 ],
@@ -2359,10 +2329,414 @@ class quarkpansearch(_PluginBase):
                 ],
             },
         ]
+        page.extend(self._paste_transfer_page_rows())
+        page.extend(self._source_status_page_rows())
+        page.extend(self._blacklist_page_rows())
         page.extend(self._history_page_rows())
         return page
 
     # -------------------------------------------------------------- helpers
+
+    def _search_source_form_rows(self) -> List[dict]:
+        """配置页「搜索源」分区：多源、熔断、PanSou / SeedHub。"""
+        return [
+            {
+                "component": "VRow",
+                "content": [
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12},
+                        "content": [
+                            {
+                                "component": "div",
+                                "props": {"class": "text-subtitle-1 mt-2"},
+                                "text": "搜索源",
+                            }
+                        ],
+                    }
+                ],
+            },
+            {
+                "component": "VRow",
+                "content": [
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 6},
+                        "content": [
+                            {
+                                "component": "VSelect",
+                                "props": {
+                                    "model": "enabled_sources",
+                                    "label": "启用搜索源",
+                                    "items": [
+                                        {"title": "PanSou", "value": "pansou"},
+                                        {"title": "SeedHub", "value": "seedhub"},
+                                    ],
+                                    "multiple": True,
+                                    "chips": True,
+                                    "closable-chips": True,
+                                    "hint": "未勾选的源不参与检索",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 3},
+                        "content": [
+                            {
+                                "component": "VTextField",
+                                "props": {
+                                    "model": "search_concurrency",
+                                    "label": "搜索并发",
+                                    "type": "number",
+                                    "hint": "默认 2",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 3},
+                        "content": [
+                            {
+                                "component": "VTextField",
+                                "props": {
+                                    "model": "search_retries",
+                                    "label": "搜索重试",
+                                    "type": "number",
+                                    "hint": "默认 1",
+                                },
+                            }
+                        ],
+                    },
+                ],
+            },
+            {
+                "component": "VRow",
+                "content": [
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 3},
+                        "content": [
+                            {
+                                "component": "VTextField",
+                                "props": {
+                                    "model": "search_timeout",
+                                    "label": "搜索超时(秒)",
+                                    "type": "number",
+                                    "hint": "单源超时，默认 20",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 3},
+                        "content": [
+                            {
+                                "component": "VTextField",
+                                "props": {
+                                    "model": "circuit_threshold",
+                                    "label": "熔断失败次数",
+                                    "type": "number",
+                                    "hint": "连续失败达到后冷却，默认 3",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 3},
+                        "content": [
+                            {
+                                "component": "VTextField",
+                                "props": {
+                                    "model": "circuit_cooldown",
+                                    "label": "熔断冷却(秒)",
+                                    "type": "number",
+                                    "hint": "默认 60",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 3},
+                        "content": [
+                            {
+                                "component": "VTextField",
+                                "props": {
+                                    "model": "blacklist_ttl_hours",
+                                    "label": "失效拉黑(小时)",
+                                    "type": "number",
+                                    "hint": "默认 24，保存时换算为秒",
+                                },
+                            }
+                        ],
+                    },
+                ],
+            },
+            {
+                "component": "VRow",
+                "content": [
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 6},
+                        "content": [
+                            {
+                                "component": "VTextField",
+                                "props": {
+                                    "model": "pansou_url",
+                                    "label": "PanSou 地址",
+                                    "placeholder": "http://pansou:8085",
+                                    "hint": "容器内可用服务名；宿主机请填局域网 IP",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 6},
+                        "content": [
+                            {
+                                "component": "VTextField",
+                                "props": {
+                                    "model": "pansou_token",
+                                    "label": "PanSou Token(可选)",
+                                    "hint": "AUTH_ENABLED 时填写 JWT",
+                                    "type": "password",
+                                },
+                            }
+                        ],
+                    },
+                ],
+            },
+            {
+                "component": "VRow",
+                "content": [
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 4},
+                        "content": [
+                            {
+                                "component": "VSwitch",
+                                "props": {
+                                    "model": "pansou_refresh",
+                                    "label": "搜索强制刷新",
+                                    "hint": "跳过 PanSou 缓存",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 5},
+                        "content": [
+                            {
+                                "component": "VTextField",
+                                "props": {
+                                    "model": "seedhub_base_url",
+                                    "label": "SeedHub 地址",
+                                    "placeholder": "https://seedhub.cc",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 3},
+                        "content": [
+                            {
+                                "component": "VSwitch",
+                                "props": {
+                                    "model": "drop_tv_titles_for_movie",
+                                    "label": "电影丢弃剧集标题",
+                                    "hint": "电影搜索时丢弃明显剧集向标题，默认开",
+                                },
+                            }
+                        ],
+                    },
+                ],
+            },
+        ]
+
+    @staticmethod
+    def _clip_page_text(value: str, n: int) -> str:
+        s = (value or "").strip() or "-"
+        return s if len(s) <= n else (s[: n - 1] + "…")
+
+    def _paste_transfer_page_rows(self) -> List[dict]:
+        """数据页：粘贴分享链接 + 提取码转存。"""
+        return [
+            {
+                "component": "div",
+                "props": {"class": "text-subtitle-1 mt-4 mb-2"},
+                "text": "粘贴转存",
+            },
+            {
+                "component": "VCard",
+                "props": {"variant": "outlined", "class": "pa-3"},
+                "content": [
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 7},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "shareurl",
+                                            "label": "分享链接",
+                                            "placeholder": "https://pan.quark.cn/s/xxxx",
+                                            "hint": "提取码也可写在链接 ?pwd= 后",
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 3},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "password",
+                                            "label": "提取码",
+                                            "placeholder": "可选",
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 2, "class": "d-flex align-center"},
+                                "content": [
+                                    {
+                                        "component": "VBtn",
+                                        "props": {
+                                            "color": "primary",
+                                            "variant": "elevated",
+                                            "block": True,
+                                        },
+                                        "content": [{"component": "span", "text": "转存"}],
+                                        "events": {
+                                            "click": {
+                                                "api": "plugin/quarkpansearch/page_paste_transfer",
+                                                "method": "get",
+                                                "params": {
+                                                    "shareurl": "{{shareurl}}",
+                                                    "password": "{{password}}",
+                                                },
+                                            }
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    }
+                ],
+            },
+        ]
+
+    def _source_status_page_rows(self) -> List[dict]:
+        """数据页：各搜索源启用 / 熔断状态。"""
+        from .core.circuit import describe_source_status
+
+        cfg = getattr(self, "_search_config", None)
+        enabled = list(getattr(cfg, "enabled_sources", None) or ["pansou", "seedhub"])
+        source_ids: List[str] = []
+        registry = getattr(self, "_search_registry", None)
+        sources = getattr(registry, "_sources", None) if registry is not None else None
+        if sources:
+            for src in sources:
+                sid = str(getattr(src, "id", "") or "")
+                if sid and sid not in source_ids:
+                    source_ids.append(sid)
+        for sid in ("pansou", "seedhub"):
+            if sid not in source_ids:
+                source_ids.append(sid)
+        rows = describe_source_status(
+            source_ids,
+            enabled_sources=enabled,
+            circuit=getattr(self, "_circuit", None),
+        )
+        now = time.time()
+        lines: List[str] = []
+        for row in rows:
+            state = "启用" if row.get("enabled") else "关闭"
+            if row.get("cooling"):
+                remain = max(0, int(float(row.get("open_until") or 0) - now))
+                circuit = f"冷却中 {remain}s"
+            else:
+                circuit = "允许"
+            lines.append(
+                f"{row.get('id')}｜{state}｜{circuit}｜失败{int(row.get('failures') or 0)}"
+            )
+        return [
+            {
+                "component": "div",
+                "props": {"class": "text-subtitle-1 mt-4 mb-2"},
+                "text": "搜索源 / 熔断",
+            },
+            {
+                "component": "VCard",
+                "props": {"variant": "tonal", "class": "pa-3"},
+                "content": [
+                    {
+                        "component": "div",
+                        "props": {"class": "text-body-2"},
+                        "text": "；".join(lines) if lines else "暂无搜索源",
+                    }
+                ],
+            },
+        ]
+
+    def _blacklist_page_rows(self) -> List[dict]:
+        """数据页：拉黑数量与最近条目。"""
+        store = getattr(self, "_plugin_store", None)
+        items: List[dict] = []
+        if store is not None:
+            try:
+                items = list(store.list_blacklist(limit=500) or [])
+            except Exception:
+                items = []
+        count = len(items)
+        items = items[:5]
+        if not items:
+            body = "当前没有生效的拉黑记录。"
+        else:
+            parts = []
+            for item in items:
+                until = float(item.get("until") or 0)
+                until_txt = (
+                    time.strftime("%m-%d %H:%M", time.localtime(until)) if until else "-"
+                )
+                parts.append(
+                    f"{self._clip_page_text(str(item.get('url') or ''), 48)}"
+                    f"（{item.get('reason') or '-'} / {until_txt}）"
+                )
+            body = f"生效 {count} 条｜最近：{'；'.join(parts)}"
+        return [
+            {
+                "component": "div",
+                "props": {"class": "text-subtitle-1 mt-4 mb-2"},
+                "text": f"失效拉黑（{count}）",
+            },
+            {
+                "component": "VCard",
+                "props": {"variant": "tonal", "class": "pa-3"},
+                "content": [
+                    {
+                        "component": "div",
+                        "props": {"class": "text-body-2"},
+                        "text": body,
+                    }
+                ],
+            },
+        ]
 
     def _form_model(self) -> Dict[str, Any]:
         """配置表单模型：默认值 + 已存配置 + 内存 Cookie。"""
@@ -2946,6 +3320,14 @@ class quarkpansearch(_PluginBase):
             "black_words": BLACK_WORDS_DEFAULT,
             "max_results": 50,
             "search_timeout": 20,
+            "enabled_sources": ["pansou", "seedhub"],
+            "search_concurrency": 2,
+            "search_retries": 1,
+            "circuit_threshold": 3,
+            "circuit_cooldown": 60,
+            "seedhub_base_url": "https://seedhub.cc",
+            "blacklist_ttl_hours": 24,
+            "drop_tv_titles_for_movie": True,
         }
 
     @staticmethod
