@@ -1728,7 +1728,15 @@ class CloudPanSearch(_PluginBase):
         if not self.get_state():
             return {"success": False, "message": "插件未启用", "data": []}
         try:
-            torrents = self.search_torrents(site={}, keyword=kw) or []
+            # 工作台搜索不受「搜索站点」勾选限制；宿主聚合搜索仍走 search_torrents。
+            if getattr(self, "_search_handler", None) is None:
+                self._ensure_search_stack()
+            torrents = self._search_handler.search(
+                kw,
+                site={},
+                mediainfo=None,
+                selected_site_ids=[],
+            ) or []
         except Exception as exc:
             return {"success": False, "message": str(exc), "data": []}
         rows: List[Dict[str, Any]] = []
