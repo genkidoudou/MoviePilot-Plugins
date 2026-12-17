@@ -1,0 +1,85 @@
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
+sys.path.insert(0, str(PLUGIN))
+
+from handlers.download import TransferRequest, TransferResult  # noqa: E402
+from handlers.message import (  # noqa: E402
+    QUARK_URL_RE,
+    MessageTransferHandler,
+    extract_quark_links,
+)
+
+
+class FakeTransfer:
+    def __init__(self) -> None:
+        self.calls: list[TransferRequest] = []
+
+    def transfer(self, req: TransferRequest) -> TransferResult:
+        self.calls.append(req)
+        return TransferResult(ok=True, message=f"ok:{req.shareurl}", savepath="/p")
+
+
+class ExtractQuarkLinksTests(unittest.TestCase):
+    def test_extract_plain_url(self):
+        text = "看这个 https://pan.quark.cn/s/abc123 谢谢"
+        self.assertEqual(
+            extract_quark_links(text),
+            [("https://pan.quark.cn/s/abc123", "")],
+        )
+
+    def test_extract_url_with_pwd(self):
+        text = "https://pan.quark.cn/s/AbC99?pwd=8888"
+        links = extract_quark_links(text)
+        self.assertEqual(len(links), 1)
+        url, pwd = links[0]
+        self.assertEqual(url, "https://pan.quark.cn/s/AbC99")
+        self.assertEqual(pwd, "8888")
+        self.assertTrue(QUARK_URL_RE.search(text))
+
+    def test_extract_multiple_and_ignore_non_quark(self):
+        text = (
+            "http://pan.quark.cn/s/one\n"
+            "https://www.aliyundrive.com/s/nope\n"
+            "https://pan.quark.cn/s/two?pwd=pw\n"
+        )
+        self.assertEqual(
+            extract_quark_links(text),
+            [
+                ("http://pan.quark.cn/s/one", ""),
+                ("https://pan.quark.cn/s/two", "pw"),
+            ],
+        )
+
+    def test_extract_empty(self):
+        self.assertEqual(extract_quark_links(""), [])
+        self.assertEqual(extract_quark_links("没有链接"), [])
+
+
+class MessageTransferHandlerTests(unittest.TestCase):
+    def test_handle_text_calls_transfer_n_times(self):
+        fake = FakeTransfer()
+        handler = MessageTransferHandler(fake)
+        text = (
+            "https://pan.quark.cn/s/aaa\n"
+            "中间废话\n"
+            "https://pan.quark.cn/s/bbb?pwd=zz"
+        )
+        results = handler.handle_text(text)
+        self.assertEqual(len(results), 2)
+        self.assertEqual(len(fake.calls), 2)
+        self.assertEqual(fake.calls[0].shareurl, "https://pan.quark.cn/s/aaa")
+        self.assertEqual(fake.calls[0].password, "")
+        self.assertEqual(fake.calls[1].shareurl, "https://pan.quark.cn/s/bbb")
+        self.assertEqual(fake.calls[1].password, "zz")
+        self.assertTrue(all(r.ok for r in results))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.sdk.logging import logger
 from app.sdk.plugin import _PluginBase
 from app.sdk.events import Event, eventmanager
-from app.schemas.types import ChainEventType
+from app.schemas.types import ChainEventType, EventType
 
 try:
     from app.domain.context import TorrentInfo
@@ -109,6 +109,8 @@ class quarkpansearch(_PluginBase):
     _circuit = None
     _plugin_store = None
     _search_config = None
+    _transfer_service = None
+    _message_handler = None
     _last_submit_at = 0.0
     _lock = threading.Lock()
 
@@ -209,6 +211,7 @@ class quarkpansearch(_PluginBase):
         else:
             self._teardown_site_shell()
         self._ensure_search_stack(config)
+        self._ensure_transfer_service()
 
     def get_state(self) -> bool:
         """插件是否启用。"""
@@ -216,7 +219,15 @@ class quarkpansearch(_PluginBase):
 
     @staticmethod
     def get_command() -> List[Dict[str, Any]]:
-        return []
+        return [
+            {
+                "cmd": "/quarktransfer",
+                "event": EventType.PluginAction,
+                "desc": "夸克转存",
+                "category": "插件",
+                "data": {"action": "quarktransfer"},
+            }
+        ]
 
     def get_module(self) -> Dict[str, Any]:
         """注册为资源搜索源，进入 MP 资源搜索列表。"""
@@ -534,6 +545,79 @@ class quarkpansearch(_PluginBase):
             site_name=SITE_NAME,
         )
 
+    def _ensure_transfer_service(self) -> None:
+        """构建共享 TransferService + 消息直达 handler。"""
+        from .handlers.download import TransferService
+        from .handlers.message import MessageTransferHandler
+
+        if self._plugin_store is None:
+            self._ensure_search_stack()
+
+        client = QuarkAutoSaveClient(
+            self._qas_url,
+            token=self._qas_token,
+            timeout=120,
+        )
+
+        class _TrackedTransfer:
+            def transfer(_self, req):
+                return self._tracked_transfer(req)
+
+        self._transfer_service = TransferService(
+            qas_client=client,
+            store=self._plugin_store,
+            config_getter=self._transfer_config,
+            interval_guard=self._interval_guard,
+            build_savepath=self._build_savepath_for_request,
+        )
+        self._message_handler = MessageTransferHandler(_TrackedTransfer())
+
+    def _transfer_config(self) -> dict:
+        cfg = {
+            "run_now": self._run_now,
+            "persist_task": self._persist_task,
+            "precheck_share": self._precheck_share,
+            "pattern": self._pattern,
+            "replace": self._replace,
+            "auto_unarchive_enable": self._auto_unarchive_enable,
+            "auto_unarchive_auto_clean": self._auto_unarchive_auto_clean,
+            "auto_unarchive_auto_clean_zipdir": self._auto_unarchive_auto_clean_zipdir,
+            "blacklist_ttl": 86400,
+            "snapshot_ttl": 3600,
+        }
+        search_cfg = getattr(self, "_search_config", None)
+        if search_cfg is not None:
+            cfg["blacklist_ttl"] = int(getattr(search_cfg, "blacklist_ttl", 86400) or 86400)
+            cfg["snapshot_ttl"] = int(getattr(search_cfg, "snapshot_ttl", 3600) or 3600)
+        return cfg
+
+    def _interval_guard(self) -> Tuple[bool, str]:
+        """全局限速：不足间隔则 sleep，然后放行（保留原 _submit_transfer 行为）。"""
+        with self._lock:
+            wait = self._global_interval - (time.time() - self._last_submit_at)
+            if wait > 0:
+                time.sleep(wait)
+            self._last_submit_at = time.time()
+        return True, ""
+
+    def _build_savepath_for_request(self, req: Any = None) -> str:
+        title = str(getattr(req, "title", "") or "").strip() if req is not None else ""
+        return self._build_savepath(resource_name=title)
+
+    def _tracked_transfer(self, req: Any):
+        """走 TransferService，成功与失败都写入转存历史。"""
+        if getattr(self, "_transfer_service", None) is None:
+            self._ensure_transfer_service()
+        result = self._transfer_service.transfer(req)
+        self._record_transfer(
+            ok=bool(result.ok),
+            title=str(getattr(req, "title", "") or ""),
+            shareurl=str(getattr(req, "shareurl", "") or ""),
+            savepath=str(getattr(result, "savepath", "") or ""),
+            message=str(getattr(result, "message", "") or ""),
+        )
+        return result
+
     # ------------------------------------------------------------------ search
 
     def search_torrents(
@@ -819,6 +903,100 @@ class quarkpansearch(_PluginBase):
                 except Exception:
                     pass
 
+    @eventmanager.register(EventType.PluginAction)
+    def on_plugin_action(self, event: Event) -> None:
+        """远程命令 /quarktransfer：参数为链接（可选 ?pwd=）。"""
+        data = event.event_data
+        action = str(_pick(data, "action", default="") or "").strip()
+        if action != "quarktransfer":
+            return
+        if not self._is_directed_at_us(data):
+            return
+        text = self._event_text(data)
+        self._handle_direct_transfer_text(text, data, command=True)
+
+    @eventmanager.register(EventType.MessageAction)
+    def on_message_action(self, event: Event) -> None:
+        """插件定向消息：从正文提取夸克链接并串行转存。"""
+        data = event.event_data
+        if not self._is_directed_at_us(data):
+            return
+        text = self._event_text(data)
+        self._handle_direct_transfer_text(text, data, command=False)
+
+    @eventmanager.register(EventType.UserMessage)
+    def on_user_message(self, event: Event) -> None:
+        """未被命令消费的用户文本：有夸克链接才处理。"""
+        if not self.get_state():
+            return
+        data = event.event_data
+        text = self._event_text(data)
+        if not text:
+            return
+        self._handle_direct_transfer_text(text, data, command=False)
+
+    def _is_directed_at_us(self, data: Any) -> bool:
+        pid = str(_pick(data, "plugin_id", default="") or "").strip()
+        if not pid:
+            return True
+        names = {self.__class__.__name__.lower(), "quarkpansearch"}
+        return pid.lower() in names
+
+    def _event_text(self, data: Any) -> str:
+        for name in ("arg_str", "input_text", "text", "message", "content"):
+            value = _pick(data, name, default=None)
+            if value:
+                return str(value)
+        return ""
+
+    def _handle_direct_transfer_text(
+        self,
+        text: str,
+        event_data: Any = None,
+        *,
+        command: bool = False,
+    ) -> None:
+        if not self.get_state():
+            if command:
+                self._reply_direct("插件未启用", event_data)
+            return
+        if not str(self._qas_url or "").strip():
+            if command:
+                self._reply_direct("未配置 QAS 地址", event_data)
+            return
+        if getattr(self, "_message_handler", None) is None:
+            self._ensure_transfer_service()
+        results = self._message_handler.handle_text(text or "")
+        if not results:
+            if command:
+                self._reply_direct("未找到夸克分享链接", event_data)
+            return
+        lines: List[str] = []
+        ok_any = False
+        for result in results:
+            ok_any = ok_any or bool(result.ok)
+            mark = "成功" if result.ok else "失败"
+            lines.append(f"{mark}: {result.message}")
+        title = (
+            f"{self.plugin_name} 转存已提交" if ok_any else f"{self.plugin_name} 转存失败"
+        )
+        self._reply_direct(title, event_data, body="\n".join(lines))
+
+    def _reply_direct(self, title: str, event_data: Any = None, body: str = "") -> None:
+        try:
+            self.post_message(
+                title=title,
+                text=body or title,
+                channel=_pick(event_data, "channel"),
+                userid=_pick(event_data, "user", "userid"),
+                source=_pick(event_data, "source"),
+            )
+        except Exception:
+            try:
+                self.post_message(title=title, text=body or title)
+            except Exception:
+                pass
+
     def _submit_transfer(
         self,
         title: str,
@@ -826,120 +1004,28 @@ class quarkpansearch(_PluginBase):
         category: str = "",
         resource_name: str = "",
     ) -> Tuple[bool, str]:
-        """带全局限速地提交转存。"""
-        # 锁内只做间隔控制，网络 I/O 放锁外，避免订阅连下排队卡死
-        with self._lock:
-            wait = self._global_interval - (time.time() - self._last_submit_at)
-            if wait > 0:
-                time.sleep(wait)
-            self._last_submit_at = time.time()
+        """带全局限速地提交转存（委托 TransferService，成功失败均记历史）。"""
+        from .handlers.download import TransferRequest
 
-        client = QuarkAutoSaveClient(
-            self._qas_url,
-            token=self._qas_token,
-            timeout=120,
-        )
-        taskname = self._safe_taskname(resource_name or title)
         savepath = self._build_savepath(
             category=category,
             resource_name=resource_name or title,
         )
-        messages: List[str] = [f"目录: {savepath}"]
-        addition = self._auto_unarchive_addition()
+        taskname = self._safe_taskname(resource_name or title)
         logger.info(
             f"【{self.plugin_name}】QAS提交准备 "
             f"v={self.plugin_version} meta={self._path_with_meta} "
             f"task={taskname!r} savepath={savepath!r} "
-            f"category={category!r} name={resource_name!r} "
-            f"云解压={'开' if addition else '关'}"
+            f"category={category!r} name={resource_name!r}"
         )
-
-        if self._precheck_share:
-            ok, msg, _ = client.check_share(shareurl)
-            if not ok:
-                logger.warning(f"【{self.plugin_name}】分享预检未通过: {shareurl} | {msg}")
-                self._record_transfer(
-                    ok=False,
-                    title=title,
-                    shareurl=shareurl,
-                    savepath=savepath,
-                    message=f"分享预检失败: {msg}",
-                )
-                return False, f"分享预检失败: {msg}"
-            messages.append(f"预检通过: {msg}")
-            logger.info(f"【{self.plugin_name}】分享预检通过: {shareurl} | {msg}")
-
-        if self._persist_task:
-            ok, msg, _ = client.add_task(
-                taskname=taskname,
+        result = self._tracked_transfer(
+            TransferRequest(
                 shareurl=shareurl,
+                title=title,
                 savepath=savepath,
-                pattern=self._pattern,
-                replace=self._replace,
-                addition=addition,
             )
-            if not ok:
-                self._record_transfer(
-                    ok=False,
-                    title=title,
-                    shareurl=shareurl,
-                    savepath=savepath,
-                    message=f"写入任务失败: {msg}",
-                )
-                return False, f"写入任务失败: {msg}"
-            messages.append(f"已写入任务: {msg}")
-
-        if self._run_now:
-            ok, msg, _ = client.run_now(
-                taskname=taskname,
-                shareurl=shareurl,
-                savepath=savepath,
-                pattern=self._pattern,
-                replace=self._replace,
-                addition=addition,
-            )
-            if not ok:
-                self._record_transfer(
-                    ok=False,
-                    title=title,
-                    shareurl=shareurl,
-                    savepath=savepath,
-                    message=f"立即执行失败: {msg}",
-                )
-                return False, f"立即执行失败: {msg}"
-            messages.append(f"已立即执行: {msg}")
-            if addition:
-                messages.append("已附带云解压")
-
-        if not self._run_now and not self._persist_task:
-            ok, msg, _ = client.add_task(
-                taskname=taskname,
-                shareurl=shareurl,
-                savepath=savepath,
-                pattern=self._pattern,
-                replace=self._replace,
-                addition=addition,
-            )
-            if not ok:
-                self._record_transfer(
-                    ok=False,
-                    title=title,
-                    shareurl=shareurl,
-                    savepath=savepath,
-                    message=f"提交失败: {msg}",
-                )
-                return False, f"提交失败: {msg}"
-            messages.append(msg)
-
-        result_msg = "；".join(messages) if messages else "已提交"
-        self._record_transfer(
-            ok=True,
-            title=title,
-            shareurl=shareurl,
-            savepath=savepath,
-            message=result_msg,
         )
-        return True, result_msg
+        return bool(result.ok), str(result.message or "")
 
     # ----------------------------------------------------------------- API
 
