@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import html as html_lib
 import re
+import time
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 
 import requests
 
-from search.pansou.client import is_quark_share, normalize_quark_url
+from ..pansou.client import is_quark_share, normalize_quark_url
+from ..types import SearchSourceError
 
 _MOVIE_HREF_RE = re.compile(
     r"""href=["']([^"']*?/movies/(\d+)/?)["']""",
@@ -31,10 +33,33 @@ class SeedHubClient:
         base_url: str = "https://seedhub.cc",
         timeout: int = 20,
         session=None,
+        deadline: float | None = None,
     ) -> None:
         self.base_url = (base_url or "https://seedhub.cc").rstrip("/")
         self.timeout = max(5, int(timeout or 20))
         self.session = session or requests.Session()
+        self.deadline = deadline
+
+    def _remaining(self) -> float:
+        if self.deadline is None:
+            return float(self.timeout)
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise SearchSourceError("seedhub deadline exceeded")
+        return min(float(self.timeout), left)
+
+    def _get(self, url: str, **kwargs):
+        timeout = self._remaining()
+        try:
+            resp = self.session.get(url, timeout=timeout, **kwargs)
+        except SearchSourceError:
+            raise
+        except Exception as exc:
+            raise SearchSourceError(str(exc)) from exc
+        status = int(getattr(resp, "status_code", 200) or 200)
+        if status >= 400:
+            raise SearchSourceError(f"HTTP {status}")
+        return resp
 
     def search_movies(self, keyword: str, limit: int) -> list[dict]:
         keyword = (keyword or "").strip()
@@ -43,10 +68,7 @@ class SeedHubClient:
             return []
 
         url = f"{self.base_url}/s/{quote(keyword)}/"
-        try:
-            resp = self.session.get(url, timeout=self.timeout)
-        except Exception:
-            return []
+        resp = self._get(url)
         text = getattr(resp, "text", "") or ""
         movies: list[dict] = []
         seen: set[str] = set()
@@ -68,10 +90,7 @@ class SeedHubClient:
             return []
 
         url = f"{self.base_url}/movies/{movie_id}/"
-        try:
-            resp = self.session.get(url, timeout=self.timeout)
-        except Exception:
-            return []
+        resp = self._get(url)
         text = getattr(resp, "text", "") or ""
 
         results: list[dict] = []
@@ -113,13 +132,12 @@ class SeedHubClient:
         path = (parsed.path or "").lower()
         if "link_start" in path or "link_start" in absolute.lower():
             try:
-                resp = self.session.get(
-                    absolute,
-                    timeout=self.timeout,
-                    allow_redirects=True,
-                )
-            except Exception:
-                return self._quark_from_redirect_to(absolute)
+                resp = self._get(absolute, allow_redirects=True)
+            except SearchSourceError:
+                fallback = self._quark_from_redirect_to(absolute)
+                if fallback:
+                    return fallback
+                raise
             final_url = getattr(resp, "url", "") or ""
             if is_quark_share(normalize_quark_url(final_url, "")):
                 return final_url

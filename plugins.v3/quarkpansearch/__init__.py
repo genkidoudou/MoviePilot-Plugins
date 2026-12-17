@@ -111,6 +111,7 @@ class QuarkPanSearch(_PluginBase):
     _search_config = None
     _transfer_service = None
     _message_handler = None
+    _auto_transfer_user_message = False
     _last_submit_at = 0.0
     _lock = threading.Lock()
 
@@ -154,6 +155,9 @@ class QuarkPanSearch(_PluginBase):
         self._run_now = as_bool(config.get("run_now"), default=True)
         self._persist_task = as_bool(config.get("persist_task"), default=False)
         self._precheck_share = as_bool(config.get("precheck_share"), default=True)
+        self._auto_transfer_user_message = as_bool(
+            config.get("auto_transfer_user_message"), default=False
+        )
         self._subscribe_boost = as_bool(config.get("subscribe_boost"), default=True)
         self._pansou_refresh = as_bool(config.get("pansou_refresh"), default=False)
         self._boost_tags = str(config.get("boost_tags") or "WEB-DL 1080p").strip() or "WEB-DL 1080p"
@@ -933,8 +937,10 @@ class QuarkPanSearch(_PluginBase):
 
     @eventmanager.register(EventType.UserMessage)
     def on_user_message(self, event: Event) -> None:
-        """未被命令消费的用户文本：有夸克链接才处理。"""
+        """未被命令消费的用户文本：默认忽略，需打开「用户消息自动转存」。"""
         if not self.get_state():
+            return
+        if not getattr(self, "_auto_transfer_user_message", False):
             return
         data = event.event_data
         text = self._event_text(data)
@@ -1572,6 +1578,25 @@ class QuarkPanSearch(_PluginBase):
                                             "label": "提交间隔(秒)",
                                             "type": "number",
                                             "hint": "防止连续点击触发夸克风控，默认 10",
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VSwitch",
+                                        "props": {
+                                            "model": "auto_transfer_user_message",
+                                            "label": "用户消息自动转存",
+                                            "hint": "默认关。仅命令 /quarktransfer 与定向消息会转存；打开后未定向的用户消息里的夸克链接也会转存",
                                         },
                                     }
                                 ],
@@ -3328,6 +3353,7 @@ class QuarkPanSearch(_PluginBase):
             "seedhub_base_url": "https://seedhub.cc",
             "blacklist_ttl_hours": 24,
             "drop_tv_titles_for_movie": True,
+            "auto_transfer_user_message": False,
         }
 
     @staticmethod

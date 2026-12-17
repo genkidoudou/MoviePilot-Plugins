@@ -44,6 +44,18 @@ class PluginStore:
         until = float(item.get("until") or 0)
         return _now(now) < until
 
+    def get_blacklist_reason(self, url: str, now: float | None = None) -> str:
+        key = normalize_url_key(url)
+        if not key:
+            return ""
+        item = self._load(BLACKLIST_KEY).get(key)
+        if not isinstance(item, dict):
+            return ""
+        until = float(item.get("until") or 0)
+        if _now(now) >= until:
+            return ""
+        return str(item.get("reason") or "")
+
     def blacklist(
         self,
         url: str,

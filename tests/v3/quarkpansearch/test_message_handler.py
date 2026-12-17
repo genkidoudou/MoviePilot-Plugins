@@ -1,20 +1,16 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-import sys
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
-sys.path.insert(0, str(PLUGIN))
-
-from handlers.download import TransferRequest, TransferResult  # noqa: E402
-from handlers.message import (  # noqa: E402
+import pluginpkg  # noqa: F401
+from quarkpansearch.handlers.download import TransferRequest, TransferResult  # noqa: E402
+from quarkpansearch.handlers.message import (  # noqa: E402
     QUARK_URL_RE,
     MessageTransferHandler,
     extract_quark_links,
     run_paste_transfer,
+    should_auto_transfer_user_message,
     should_reply_qas_unconfigured,
 )
 
@@ -98,6 +94,32 @@ class QasUnconfiguredReplyTests(unittest.TestCase):
         )
         self.assertFalse(should_reply_qas_unconfigured(False, "随便聊聊"))
         self.assertFalse(should_reply_qas_unconfigured(False, ""))
+
+
+class UserMessageAutoTransferGateTests(unittest.TestCase):
+    def test_command_and_directed_ignore_flag(self):
+        self.assertTrue(
+            should_auto_transfer_user_message(
+                command=True, directed=False, enabled=False
+            )
+        )
+        self.assertTrue(
+            should_auto_transfer_user_message(
+                command=False, directed=True, enabled=False
+            )
+        )
+
+    def test_plain_user_message_defaults_off(self):
+        self.assertFalse(
+            should_auto_transfer_user_message(
+                command=False, directed=False, enabled=False
+            )
+        )
+        self.assertTrue(
+            should_auto_transfer_user_message(
+                command=False, directed=False, enabled=True
+            )
+        )
 
 
 class PasteTransferTests(unittest.TestCase):

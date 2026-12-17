@@ -1,18 +1,13 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-import sys
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
-sys.path.insert(0, str(PLUGIN))
-
-from core.circuit import CircuitBreaker  # noqa: E402
-from core.config import SearchSourceConfig, parse_search_config  # noqa: E402
-from search.registry import SearchRegistry  # noqa: E402
-from search.types import SearchCandidate  # noqa: E402
+import pluginpkg  # noqa: F401
+from quarkpansearch.core.circuit import CircuitBreaker  # noqa: E402
+from quarkpansearch.core.config import SearchSourceConfig, parse_search_config  # noqa: E402
+from quarkpansearch.search.registry import SearchRegistry  # noqa: E402
+from quarkpansearch.search.types import SearchCandidate  # noqa: E402
 
 
 def _c(title: str, link: str, source: str = "") -> SearchCandidate:
@@ -167,6 +162,32 @@ class SearchRegistryTests(unittest.TestCase):
         self.assertEqual(len(empty.calls), 1)
         self.assertEqual(len(disabled.calls), 0)
         self.assertTrue(circuit.allow("empty"))
+
+    def test_future_timeout_records_failure(self):
+        import time as time_mod
+
+        class SlowSource:
+            id = "slow"
+
+            def search(self, keyword, *, timeout, refresh=False):
+                time_mod.sleep(0.8)
+                return [_c("late", "https://pan.quark.cn/s/late", "slow")]
+
+        registry = SearchRegistry()
+        registry.register(SlowSource())
+        cfg = parse_search_config(
+            {
+                "enabled_sources": ["slow"],
+                "search_timeout": 1,
+                "circuit_threshold": 1,
+                "circuit_cooldown": 60,
+            }
+        )
+        cfg.search_timeout = 0.2
+        circuit = CircuitBreaker(threshold=1, cooldown_seconds=60, clock=lambda: 0.0)
+        out = registry.run("kw", config=cfg, circuit=circuit)
+        self.assertEqual(out, [])
+        self.assertFalse(circuit.allow("slow"))
 
 
 if __name__ == "__main__":

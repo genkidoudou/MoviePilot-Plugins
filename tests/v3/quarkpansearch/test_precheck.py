@@ -1,16 +1,14 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-import sys
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
-sys.path.insert(0, str(PLUGIN))
-
-from core.storage import PluginStore  # noqa: E402
-from drive.quark.precheck import classify_share_error, precheck_share  # noqa: E402
+import pluginpkg  # noqa: F401
+from quarkpansearch.core.storage import PluginStore  # noqa: E402
+from quarkpansearch.drive.quark.precheck import (  # noqa: E402
+    classify_share_error,
+    precheck_share,
+)
 
 
 def _store() -> tuple[PluginStore, dict]:

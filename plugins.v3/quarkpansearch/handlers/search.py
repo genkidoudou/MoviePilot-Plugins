@@ -4,14 +4,14 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable
 
-from core.circuit import CircuitBreaker
-from core.config import SearchSourceConfig
-from core.matching import filter_candidates
-from core.storage import PluginStore
-from drive.quark.blacklist import is_share_blacklisted
-from search.registry import SearchRegistry
-from search.types import SearchCandidate
-from site_shell import should_participate_search
+from ..core.circuit import CircuitBreaker
+from ..core.config import SearchSourceConfig
+from ..core.matching import filter_candidates, resolve_media_hint
+from ..core.storage import PluginStore
+from ..drive.quark.blacklist import is_share_blacklisted
+from ..search.registry import SearchRegistry
+from ..search.types import SearchCandidate
+from ..site_shell import should_participate_search
 
 logger = logging.getLogger(__name__)
 
@@ -19,32 +19,6 @@ ConfigLike = SearchSourceConfig | Callable[[], SearchSourceConfig]
 SiteIdProvider = Callable[[], int | None]
 TorrentBuilder = Callable[[SearchCandidate, Any], Any]
 EnabledProvider = Callable[[], bool]
-
-
-def _pick(obj: Any, *names: str, default: Any = None) -> Any:
-    if obj is None:
-        return default
-    for name in names:
-        if isinstance(obj, dict) and name in obj:
-            value = obj.get(name)
-            if value is not None:
-                return value
-        if hasattr(obj, name):
-            value = getattr(obj, name)
-            if value is not None:
-                return value
-    return default
-
-
-def _as_optional_int(value: Any) -> int | None:
-    if value is None or value == "":
-        return None
-    if isinstance(value, (list, tuple)) and value:
-        value = value[0]
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None
 
 
 class SearchHandler:
@@ -108,14 +82,15 @@ class SearchHandler:
             kept.append(item)
 
         if mediainfo is not None:
-            media_title = str(_pick(mediainfo, "title", "name", default="") or "")
-            media_type = str(_pick(mediainfo, "type", default="") or "")
+            media_title, media_type, season, episode = resolve_media_hint(
+                keyword or "", mediainfo
+            )
             kept = filter_candidates(
                 kept,
                 media_title=media_title,
                 media_type=media_type,
-                season=_as_optional_int(_pick(mediainfo, "season")),
-                episode=_as_optional_int(_pick(mediainfo, "episode")),
+                season=season,
+                episode=episode,
                 drop_tv_titles_for_movie=bool(cfg.drop_tv_titles_for_movie),
             )
 

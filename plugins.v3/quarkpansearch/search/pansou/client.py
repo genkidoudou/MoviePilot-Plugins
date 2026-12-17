@@ -9,6 +9,8 @@ from urllib.parse import urlparse, urlunparse
 
 import requests
 
+from ..types import SearchSourceError
+
 QUARK_LINK_RE = re.compile(
     r"^https?://pan\.quark\.cn/s/[0-9a-zA-Z]+",
     re.IGNORECASE,
@@ -78,14 +80,26 @@ class PanSouClient:
         }
 
         data = None
+        last_error: Exception | None = None
         attempts = self.retries + 1
         for _ in range(attempts):
-            data = self._request_json("POST", url, headers=headers, json_body=payload)
+            last_error = None
+            try:
+                data = self._request_json("POST", url, headers=headers, json_body=payload)
+            except SearchSourceError as exc:
+                last_error = exc
+                data = None
             if data is None:
-                data = self._request_json("GET", url, headers=headers, params=params)
+                try:
+                    data = self._request_json("GET", url, headers=headers, params=params)
+                except SearchSourceError as exc:
+                    last_error = exc
+                    data = None
             if data:
                 break
         if not data:
+            if last_error:
+                raise last_error
             return []
 
         items = self._extract_quark_items(data)
@@ -134,17 +148,18 @@ class PanSouClient:
                 timeout=self.timeout,
             )
             if resp.status_code >= 400:
-                self.last_error = f"HTTP {resp.status_code}"
-                return None
+                raise SearchSourceError(f"HTTP {resp.status_code}")
             body = resp.json()
             if not isinstance(body, dict):
-                self.last_error = "响应不是 JSON 对象"
-                return None
+                raise SearchSourceError("响应不是 JSON 对象")
             self.last_error = ""
             return body
+        except SearchSourceError as exc:
+            self.last_error = str(exc)
+            raise
         except Exception as exc:
             self.last_error = str(exc)
-            return None
+            raise SearchSourceError(str(exc)) from exc
 
     @staticmethod
     def _extract_quark_items(body: Dict[str, Any]) -> List[Dict[str, Any]]:

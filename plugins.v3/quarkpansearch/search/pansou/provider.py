@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from search.pansou.client import PanSouClient
-from search.types import SearchCandidate
+from .client import PanSouClient
+from ..types import SearchCandidate
 
 
 class PanSouSource:

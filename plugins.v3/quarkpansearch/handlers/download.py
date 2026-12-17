@@ -5,11 +5,11 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from core.storage import PluginStore
-from drive.quark.blacklist import get_blacklist_reason, is_share_blacklisted
-from drive.quark.precheck import precheck_share
-from search.pansou.client import normalize_quark_url
-from util import as_bool
+from ..core.storage import PluginStore
+from ..drive.quark.blacklist import get_blacklist_reason, is_share_blacklisted
+from ..drive.quark.precheck import precheck_share
+from ..search.pansou.client import normalize_quark_url
+from ..util import as_bool
 
 IntervalGuard = Callable[[], tuple[bool, str]]
 SavepathBuilder = Callable[..., str]

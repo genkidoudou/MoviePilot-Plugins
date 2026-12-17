@@ -3,17 +3,16 @@
 
 from __future__ import annotations
 
-import sys
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
-sys.path.insert(0, str(PLUGIN))
-
-from search.pansou.client import PanSouClient, is_quark_share, normalize_quark_url  # noqa: E402
-from qas import QuarkAutoSaveClient  # noqa: E402
-from util import as_bool, torrent_result_labels  # noqa: E402
+import pluginpkg  # noqa: F401
+from quarkpansearch.search.pansou.client import (  # noqa: E402
+    PanSouClient,
+    is_quark_share,
+    normalize_quark_url,
+)
+from quarkpansearch.qas import QuarkAutoSaveClient  # noqa: E402
+from quarkpansearch.util import as_bool, torrent_result_labels  # noqa: E402
 
 
 class _PathHelpers:
@@ -122,7 +121,7 @@ class PanSouParseTests(unittest.TestCase):
         results = []
         seen = set()
         for item in items:
-            from search.pansou.client import normalize_quark_url, is_quark_share
+            from quarkpansearch.search.pansou.client import is_quark_share, normalize_quark_url
 
             share = normalize_quark_url(str(item.get("url") or ""), str(item.get("password") or ""))
             if not is_quark_share(share) or share in seen:

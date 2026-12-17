@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from core.storage import PluginStore
-from drive.quark.blacklist import (
+from ...core.storage import PluginStore
+from .blacklist import (
     blacklist_share,
     get_blacklist_reason,
     is_share_blacklisted,

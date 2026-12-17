@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from handlers.download import TransferRequest, TransferResult
+from .download import TransferRequest, TransferResult
 
 QUARK_URL_RE = re.compile(
     r"(https?://pan\.quark\.cn/s/[0-9a-zA-Z]+)(?:\?pwd=([^\s&#]*))?",
@@ -18,6 +18,15 @@ def extract_quark_links(text: str) -> list[tuple[str, str]]:
     for match in QUARK_URL_RE.finditer(text or ""):
         found.append((match.group(1), match.group(2) or ""))
     return found
+
+
+def should_auto_transfer_user_message(
+    *, command: bool, directed: bool, enabled: bool
+) -> bool:
+    """命令与定向 MessageAction 始终处理；未定向 UserMessage 需显式打开。"""
+    if command or directed:
+        return True
+    return bool(enabled)
 
 
 def should_reply_qas_unconfigured(command: bool, text: str) -> bool:
@@ -34,7 +43,7 @@ def run_paste_transfer(
     title: str = "粘贴转存",
 ) -> TransferResult:
     """数据页粘贴转存：校验夸克链接后交给 TransferService。"""
-    from search.pansou.client import is_quark_share, normalize_quark_url
+    from ..search.pansou.client import is_quark_share, normalize_quark_url
 
     link = normalize_quark_url(shareurl, password)
     if not is_quark_share(link):

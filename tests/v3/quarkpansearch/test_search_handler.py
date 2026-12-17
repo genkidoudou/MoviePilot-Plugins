@@ -1,20 +1,16 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-import sys
 import unittest
-from pathlib import Path
+from enum import Enum
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parents[3]
-PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
-sys.path.insert(0, str(PLUGIN))
-
-from core.circuit import CircuitBreaker  # noqa: E402
-from core.config import parse_search_config  # noqa: E402
-from core.storage import PluginStore  # noqa: E402
-from handlers.search import SearchHandler  # noqa: E402
-from search.types import SearchCandidate  # noqa: E402
+import pluginpkg  # noqa: F401
+from quarkpansearch.core.circuit import CircuitBreaker  # noqa: E402
+from quarkpansearch.core.config import parse_search_config  # noqa: E402
+from quarkpansearch.core.storage import PluginStore  # noqa: E402
+from quarkpansearch.handlers.search import SearchHandler  # noqa: E402
+from quarkpansearch.search.types import SearchCandidate  # noqa: E402
 
 
 BLACK = "https://pan.quark.cn/s/blacklisted"
@@ -125,10 +121,33 @@ class SearchHandlerTests(unittest.TestCase):
                 raise RuntimeError("boom")
 
         handler = _handler(BoomRegistry())  # type: ignore[arg-type]
-        with self.assertLogs("handlers.search", level="ERROR") as cm:
+        with self.assertLogs("quarkpansearch.handlers.search", level="ERROR") as cm:
             out = handler.search("三体", site={}, mediainfo=None, selected_site_ids=[])
         self.assertEqual(out, [])
         self.assertTrue(any("quarkpansearch search failed" in line for line in cm.output))
+
+    def test_host_mtype_enum_uses_keyword_not_enum_name(self):
+        class MediaType(Enum):
+            TV = "电视剧"
+            MOVIE = "电影"
+
+        tv_show = "https://pan.quark.cn/s/tvshow"
+        registry = FakeRegistry(
+            [
+                _c("三体 S01E02", GOOD),
+                _c("TV 晚会合集", tv_show),
+            ]
+        )
+        built: list = []
+        handler = _handler(registry, built=built)
+        out = handler.search(
+            "三体",
+            site={},
+            mediainfo=MediaType.TV,
+            selected_site_ids=[],
+        )
+        self.assertEqual([x.link for x in out], [GOOD])
+        self.assertNotEqual(MediaType.TV.name, "三体")
 
 
 if __name__ == "__main__":

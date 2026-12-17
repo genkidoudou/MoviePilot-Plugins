@@ -4,9 +4,9 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
-from core.circuit import CircuitBreaker
-from core.config import SearchSourceConfig
-from search.types import SearchCandidate
+from ..core.circuit import CircuitBreaker
+from ..core.config import SearchSourceConfig
+from .types import SearchCandidate
 
 
 class SearchSource(Protocol):
@@ -45,7 +45,11 @@ class SearchRegistry:
             return []
 
         workers = max(1, int(config.search_concurrency or 1))
-        timeout = int(config.search_timeout)
+        raw_timeout = config.search_timeout
+        http_timeout = max(1, int(raw_timeout or 1))
+        wait_timeout = float(raw_timeout) if raw_timeout else float(http_timeout)
+        if wait_timeout <= 0:
+            wait_timeout = float(http_timeout)
         refresh = bool(config.pansou_refresh)
 
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -55,7 +59,7 @@ class SearchRegistry:
                     pool.submit(
                         source.search,
                         keyword,
-                        timeout=timeout,
+                        timeout=http_timeout,
                         refresh=refresh,
                     ),
                 )
@@ -65,7 +69,7 @@ class SearchRegistry:
             seen: set[str] = set()
             for source, fut in futures:
                 try:
-                    items = fut.result() or []
+                    items = fut.result(timeout=wait_timeout) or []
                     circuit.record_success(source.id)
                 except Exception:
                     circuit.record_failure(source.id)

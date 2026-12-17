@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from util import as_bool
+from ..util import as_bool
 
 _DEFAULT_SOURCES = ["pansou", "seedhub"]
 _DEFAULT_PANSOU_URL = "http://pansou:8085"

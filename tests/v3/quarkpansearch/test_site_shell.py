@@ -1,15 +1,10 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-import sys
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
-sys.path.insert(0, str(PLUGIN))
-
-from site_shell import (  # noqa: E402
+import pluginpkg  # noqa: F401
+from quarkpansearch.site_shell import (  # noqa: E402
     INDEXER_ID,
     SITE_DOMAIN,
     SITE_URL,
@@ -141,7 +136,7 @@ class SiteShellTests(unittest.TestCase):
         )
 
     def test_stop_service_does_not_teardown_site_shell(self):
-        text = (PLUGIN / "__init__.py").read_text(encoding="utf-8")
+        text = (pluginpkg.PLUGIN_DIR / "__init__.py").read_text(encoding="utf-8")
         start = text.find("def stop_service")
         end = text.find("def _read_indexer_site_ids")
         self.assertGreater(start, 0)

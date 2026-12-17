@@ -1,18 +1,14 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-import sys
+import time
 import unittest
-from pathlib import Path
 from urllib.parse import quote, urljoin
 
-ROOT = Path(__file__).resolve().parents[3]
-PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
-sys.path.insert(0, str(PLUGIN))
-
-from search.seedhub.client import SeedHubClient  # noqa: E402
-from search.seedhub.provider import SeedHubSource  # noqa: E402
-from search.types import SearchCandidate  # noqa: E402
+import pluginpkg  # noqa: F401
+from quarkpansearch.search.seedhub.client import SeedHubClient  # noqa: E402
+from quarkpansearch.search.seedhub.provider import SeedHubSource  # noqa: E402
+from quarkpansearch.search.types import SearchCandidate, SearchSourceError  # noqa: E402
 
 
 SEARCH_HTML = """
@@ -176,6 +172,33 @@ class SeedHubSourceTests(unittest.TestCase):
         links = [r.link for r in results]
         self.assertTrue(all("/s/id1" in u or "/s/id2" in u for u in links))
         self.assertFalse(any("/s/id3" in u for u in links))
+
+    def test_http_error_raises(self):
+        url = _search_url("斗破")
+        session = FakeSession({url: FakeResponse(SEARCH_HTML, url, status_code=503)})
+        with self.assertRaises(SearchSourceError):
+            SeedHubClient(session=session).search_movies("斗破", limit=2)
+
+    def test_network_error_raises(self):
+        class BoomSession:
+            def get(self, url, **kwargs):
+                raise TimeoutError("slow")
+
+        with self.assertRaises(SearchSourceError):
+            SeedHubClient(session=BoomSession()).search_movies("斗破", limit=2)
+
+    def test_empty_success_does_not_raise(self):
+        url = _search_url("无结果")
+        session = FakeSession({url: FakeResponse("<html></html>", url)})
+        movies = SeedHubClient(session=session).search_movies("无结果", limit=5)
+        self.assertEqual(movies, [])
+
+    def test_deadline_exceeded_raises_before_http(self):
+        session = FakeSession({})
+        client = SeedHubClient(session=session, deadline=time.monotonic() - 1)
+        with self.assertRaises(SearchSourceError):
+            client.search_movies("斗破", limit=5)
+        self.assertEqual(session.gets, [])
 
 
 if __name__ == "__main__":

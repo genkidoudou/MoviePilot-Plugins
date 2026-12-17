@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from search.pansou.client import is_quark_share
-from search.seedhub.client import SeedHubClient
-from search.types import SearchCandidate
+import time
+
+from ..pansou.client import is_quark_share
+from .client import SeedHubClient
+from ..types import SearchCandidate
 
 
 class SeedHubSource:
@@ -25,10 +27,12 @@ class SeedHubSource:
 
     def search(self, keyword: str, **kwargs) -> list[SearchCandidate]:
         timeout = int(kwargs.get("timeout", self.timeout) or self.timeout)
+        deadline = time.monotonic() + max(1, timeout)
         client = SeedHubClient(
             base_url=self.base_url,
             timeout=timeout,
             session=self.session,
+            deadline=deadline,
         )
         movies = client.search_movies(keyword, limit=self.movie_limit)
         out: list[SearchCandidate] = []

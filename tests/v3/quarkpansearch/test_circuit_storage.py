@@ -1,18 +1,14 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-import sys
 import time
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
-sys.path.insert(0, str(PLUGIN))
-
-from core.circuit import CircuitBreaker, describe_source_status  # noqa: E402
-from core.storage import PluginStore  # noqa: E402
-from search.types import SearchCandidate  # noqa: E402
+import pluginpkg  # noqa: F401
+from quarkpansearch.core.circuit import CircuitBreaker, describe_source_status  # noqa: E402
+from quarkpansearch.core.storage import PluginStore  # noqa: E402
+from quarkpansearch.drive.quark.blacklist import get_blacklist_reason  # noqa: E402
+from quarkpansearch.search.types import SearchCandidate  # noqa: E402
 
 
 class CircuitStorageTests(unittest.TestCase):
@@ -65,6 +61,19 @@ class CircuitStorageTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertIn("live", rows[0]["url"])
         self.assertEqual(rows[0]["reason"], "hot")
+
+    def test_get_blacklist_reason_direct_key_lookup(self):
+        data: dict = {}
+        store = PluginStore(lambda k: data.get(k), lambda k, v: data.__setitem__(k, v))
+        url = "https://pan.quark.cn/s/abc123?pwd=x"
+        store.blacklist(url, reason="expired", ttl_seconds=3600, now=1000)
+        self.assertEqual(get_blacklist_reason(store, url, now=1001), "expired")
+        self.assertEqual(
+            get_blacklist_reason(store, "https://pan.quark.cn/s/abc123", now=1001),
+            "expired",
+        )
+        self.assertEqual(get_blacklist_reason(store, url, now=5000), "")
+        self.assertEqual(get_blacklist_reason(store, "", now=1001), "")
 
     def test_circuit_snapshot(self):
         t = {"now": 1000.0}

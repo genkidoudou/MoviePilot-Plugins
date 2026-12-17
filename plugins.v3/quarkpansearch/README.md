@@ -1,13 +1,13 @@
 ﻿# 夸克盘搜 (QuarkPanSearch)
 
-运行类名 **`QuarkPanSearch`**（目录 / 市场键仍为 `quarkpansearch`，兼容别名 `quarkpansearch = QuarkPanSearch`）。版本 **1.4.0**。
+运行类名 **`QuarkPanSearch`**（目录名为 `quarkpansearch`，市场索引键为 **`QuarkPanSearch`**，兼容别名 `quarkpansearch = QuarkPanSearch`）。版本 **1.4.0**。
 
 ## 做什么
 
 1. 作为 MoviePilot **资源搜索源**，并发查询 **PanSou** 与 **SeedHub**，只返回夸克分享。需在 **搜索站点** 中勾选「夸克盘搜」才会参与（可与 BT/PT 混排，或只选本源）。
 2. **订阅搜索**同样会调用本插件；有媒体信息时先走策略 B 季集匹配，再套订阅兼容增强；命中后自动下载走同一套转存逻辑。
 3. 监听 `ResourceDownload`：当结果是夸克链接时，**取消默认下载器**，改为调用 quark-auto-save 转存。
-4. **直达转存**：命令 `/quarktransfer`、通知消息里的夸克链接、以及「查看数据」页粘贴链接，都走同一套预检 + QAS 转存。
+4. **直达转存**：命令 `/quarktransfer`、定向消息、以及「查看数据」页粘贴链接，都走同一套预检 + QAS 转存。未定向的用户消息默认**不会**自动转存（配置项「用户消息自动转存」，默认关）。
 
 ## 搜索源（PanSou + SeedHub）
 
@@ -45,7 +45,8 @@
 | 入口 | 用法 |
 | --- | --- |
 | 命令 `/quarktransfer` | 参数为夸克分享链接，可用 `?pwd=` 带提取码。插件未启用会回复「插件未启用」。 |
-| 通知 / 用户消息 | 从正文提取 `pan.quark.cn/s/...`；多条按「提交间隔」串行转存。非夸克忽略。 |
+| 定向消息（MessageAction） | 从正文提取 `pan.quark.cn/s/...`；多条按「提交间隔」串行转存。非夸克忽略。 |
+| 用户消息（UserMessage） | 默认忽略。打开「用户消息自动转存」后，未定向文本里的夸克链接才会转存。 |
 | 查看数据页 | 「粘贴转存」：填分享链接 + 提取码后提交。 |
 
 下载列表点保存、数据页重试、API `/transfer` 同样委托同一套 `TransferService`（预检 → 拉黑 → QAS）。
@@ -123,7 +124,7 @@
 
 - 目录名：`plugins.v3/quarkpansearch/`
 - 运行类名： **`QuarkPanSearch`**；小写别名 `quarkpansearch` 仍指向同一类
-- 市场索引键：`quarkpansearch`（与 1.3.6 安装身份一致，避免再拆成两份插件）
+- 市场索引键：`QuarkPanSearch`（`package.v3.json` 顶层键；目录 / 宿主插件 ID 仍为 `quarkpansearch`）
 - 索引 `"release": true`：宿主优先下载 GitHub Release 包 `quarkpansearch_v*.zip`（zip 内含 `quarkpansearch/` 目录）
 日常更新：发布后在 MoviePilot → 插件市场对「夸克盘搜」点 **更新** 或 **卸载后重装**。不要同时保留本地旧副本。
 若更新后仍是旧行为：多半是代理缓存了旧 GitHub 包，请清 Clash/代理对 `github.com` / `githubusercontent.com` 的缓存后再从市场重装。

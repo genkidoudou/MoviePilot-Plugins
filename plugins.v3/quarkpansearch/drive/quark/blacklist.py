@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from core.storage import PluginStore, normalize_url_key
+from ...core.storage import PluginStore
 
 
 def is_share_blacklisted(
@@ -20,11 +20,7 @@ def blacklist_share(
     store.blacklist(url, reason, ttl_seconds=ttl_seconds, now=now)
 
 
-def get_blacklist_reason(store: PluginStore, url: str) -> str:
-    key = normalize_url_key(url)
-    if not key:
-        return ""
-    for row in store.list_blacklist(limit=10_000):
-        if normalize_url_key(row.get("url") or "") == key:
-            return str(row.get("reason") or "")
-    return ""
+def get_blacklist_reason(
+    store: PluginStore, url: str, now: float | None = None
+) -> str:
+    return store.get_blacklist_reason(url, now=now)

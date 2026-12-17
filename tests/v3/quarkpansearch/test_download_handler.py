@@ -1,16 +1,11 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-import sys
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-PLUGIN = ROOT / "plugins.v3" / "quarkpansearch"
-sys.path.insert(0, str(PLUGIN))
-
-from core.storage import PluginStore  # noqa: E402
-from handlers.download import TransferRequest, TransferService  # noqa: E402
+import pluginpkg  # noqa: F401
+from quarkpansearch.core.storage import PluginStore  # noqa: E402
+from quarkpansearch.handlers.download import TransferRequest, TransferService  # noqa: E402
 
 
 URL = "https://pan.quark.cn/s/abc123"
