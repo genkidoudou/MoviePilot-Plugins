@@ -77,8 +77,8 @@ PanSou 搜链 → 本插件转存到 QAS →（可选云解压）→ QAS smartst
 
 ## 插件 ID（重要）
 
-- 目录名：`plugins.v3/quarkpansearch/`（小写）
-- 运行类名：`QuarkPanSearch`（官方约定）
-- 市场索引键 / 本机 PluginIdentity：`quarkpansearch`（与宿主绑定身份一致）
-- 索引声明 `"release": true`，`PLUGIN_INSTALL_FROM_RELEASE=true` 时优先装 GitHub Release 包（zip 内需含 `quarkpansearch/` 目录前缀）
-日常更新：推送并发布 Release 后，在 MoviePilot 插件市场对夸克盘搜点 **更新**。不要同时装本地与市场两份。
+- 目录名：`plugins.v3/quarkpansearch/`
+- 运行类名 / 市场索引键 / 安装身份：统一为 **`quarkpansearch`**（与本机 PluginIdentity 一致，配置页才能打开）
+- 索引 `"release": true`：宿主优先下载 GitHub Release 包 `quarkpansearch_v*.zip`（zip 内含 `quarkpansearch/` 目录）
+日常更新：发布后在 MoviePilot → 插件市场对「夸克盘搜」点 **更新** 或 **卸载后重装**。不要同时保留本地旧副本。
+若更新后仍是旧行为：多半是代理缓存了旧 GitHub 包，请清 Clash/代理对 `github.com` / `githubusercontent.com` 的缓存后再从市场重装。
